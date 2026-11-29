@@ -741,6 +741,7 @@ dependencies = [
  "oc-registry",
  "open",
  "percent-encoding",
+ "png",
  "portable-pty",
  "pulldown-cmark",
  "ratatui",

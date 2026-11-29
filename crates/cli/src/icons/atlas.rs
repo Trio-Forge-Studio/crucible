@@ -135,11 +135,25 @@ pub fn render(names: &BTreeSet<String>, stroke: f64) -> Result<Vec<Sheet>, Strin
                 None,
             );
         }
-        let png = sheet.encode_png().map_err(|error| format!("Encode sheet {}: {error}", sheets.len() + 1))?;
+        let png = encode_white(&sheet).map_err(|error| format!("Encode sheet {}: {error}", sheets.len() + 1))?;
         let sha256 = format!("{:x}", Sha256::digest(&png));
         sheets.push(Sheet { png, sha256 });
     }
     Ok(sheets)
+}
+
+// Roblox filters an image without premultiplied alpha, and a transparent texel's colour bleeds into the edge of every
+// stroke. Black there thickens a dark tint and thins a white one, so every texel is white and only alpha varies.
+fn encode_white(sheet: &tiny_skia::Pixmap) -> Result<Vec<u8>, png::EncodingError> {
+    let data: Vec<u8> = sheet.pixels().iter().flat_map(|pixel| [255, 255, 255, pixel.alpha()]).collect();
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, sheet.width(), sheet.height());
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header()?;
+    writer.write_image_data(&data)?;
+    writer.finish()?;
+    Ok(png)
 }
 
 #[cfg(test)]
@@ -157,7 +171,19 @@ mod tests {
         let image = tiny_skia::Pixmap::decode_png(&thin[0].png).unwrap();
         assert_eq!((image.width(), image.height()), (1024, 64));
         assert!(image.pixels().iter().any(|p| p.alpha() != 0));
-        assert!(image.pixels().iter().all(|p| p.red() == p.alpha() && p.green() == p.alpha() && p.blue() == p.alpha()));
+    }
+
+    #[test]
+    fn every_texel_is_white_so_filtering_only_blends_alpha() {
+        let names = ["menu".to_owned(), "settings".to_owned()].into();
+        let sheet = &render(&names, 1.5).unwrap()[0];
+        let mut reader = png::Decoder::new(io::Cursor::new(&sheet.png)).read_info().unwrap();
+        let mut data = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut data).unwrap();
+        assert_eq!(info.color_type, png::ColorType::Rgba);
+        let (texels, _) = data[..info.buffer_size()].as_chunks::<4>();
+        assert!(texels.iter().any(|t| t[3] == 0) && texels.iter().any(|t| t[3] == 255));
+        assert!(texels.iter().all(|t| t[..3] == [255, 255, 255]));
     }
 
     #[test]
