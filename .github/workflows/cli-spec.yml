@@ -73,6 +73,7 @@ jobs:
             build/spec-update.json
             build/spec-verification.json
           if-no-files-found: error
+          retention-days: 1
       - name: Report failed verification
         if: steps.checks.outcome == 'failure'
         run: exit 1
