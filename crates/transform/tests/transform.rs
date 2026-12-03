@@ -443,7 +443,10 @@ fn a_malformed_macro_input_fails_the_compile_with_its_rule_and_no_panic() {
     match game.try_compile() {
         Err(Failure::Crucible(diagnostics)) => {
             assert!(diagnostics.iter().any(|d| d.code == 90006 && d.line == 3), "{}", lines(&diagnostics));
-            assert!(lines(&diagnostics).contains("CRU006: load entry must be a string literal."));
+            assert!(
+                lines(&diagnostics)
+                    .contains("CRU006: load entry must be a string literal or a spread of an as const string tuple.")
+            );
         }
         other => panic!("CRU006 fails the compile: {other:?}"),
     }
@@ -696,6 +699,102 @@ fn an_optional_boot_in_a_server_file_lowers_its_load_globs() {
          end\n\
          return nil"
     );
+}
+
+#[test]
+fn boot_folds_imported_load_tuples_and_inline_globs_in_order() {
+    let game = Game::new();
+    game.write("src/server/systems/WalletService.ts", "export const wallet = 1;");
+    game.write("src/shared/PlayerStore.ts", "export const player = 1;");
+    game.write("src/server/round/RoundService.ts", "export const round = 1;");
+    game.write(
+        "src/shared/globs.ts",
+        r#"export const SERVER_SYSTEMS = ["src/server/systems/**"] as const;
+export const SHARED_STORES = ["src/shared/**/*Store.ts"] as const;"#,
+    );
+    game.main(
+        r#"import { boot } from "@trioforge/crucible/server";
+import { SERVER_SYSTEMS, SHARED_STORES } from "../shared/globs";
+boot({ load: [...SERVER_SYSTEMS, ...SHARED_STORES, "src/server/round/RoundService.ts"] });"#,
+    );
+    has(
+        &game.luau("server/main.luau"),
+        r#"load = { "crucible-path:ServerScriptService/TS/systems/**", "crucible-path:ReplicatedStorage/TS/**/*Store", "crucible-path:ServerScriptService/TS/round/RoundService" }"#,
+    );
+}
+
+#[test]
+fn boot_folds_nested_load_tuples_from_a_namespace_import() {
+    let game = Game::new();
+    game.write(
+        "src/shared/globs.ts",
+        r#"const SERVER = ["src/server/**"] as const;
+export const GLOBS = [...SERVER, `src/shared/**`, ...SERVER] as const;"#,
+    );
+    game.main(
+        r#"import { boot } from "@trioforge/crucible/server";
+import * as G from "../shared/globs";
+boot({ load: [...(G.GLOBS)] });"#,
+    );
+    has(
+        &game.luau("server/main.luau"),
+        r#"load = { "crucible-path:ServerScriptService/TS/**", "crucible-path:ReplicatedStorage/TS/**", "crucible-path:ServerScriptService/TS/**" }"#,
+    );
+}
+
+#[test]
+fn boot_rejects_load_spreads_of_mutable_or_computed_values() {
+    let game = Game::new();
+    game.write("src/shared/globs.ts", r#"export const GLOBS = ["src/shared/**"] as const;"#);
+    let spread = "CRU006: load spread must name a const array of string literals declared as const.";
+    let cases = [
+        (r#"const GLOBS = ["src/server/**"];"#, "...GLOBS", 3, spread),
+        (r#"let GLOBS = ["src/server/**"] as const;"#, "...GLOBS", 3, spread),
+        (r#"const globs = () => ["src/server/**"] as const;"#, "...globs()", 3, spread),
+        (
+            r#"import * as G from "../shared/globs"; declare function getGlobs(): typeof G;"#,
+            "...getGlobs().GLOBS",
+            3,
+            spread,
+        ),
+        (
+            r#"const glob = "src/server/**"; const GLOBS = [glob] as const;"#,
+            "...GLOBS",
+            2,
+            "CRU006: load entry must be a string literal or a spread of an as const string tuple.",
+        ),
+    ];
+    for (declaration, entry, line, message) in cases {
+        game.main(&format!(
+            "import {{ boot }} from \"@trioforge/crucible/server\";\n{declaration}\nboot({{ load: [{entry}] }});"
+        ));
+        let Err(Failure::Crucible(diagnostics)) = game.try_compile() else {
+            panic!("{declaration} must fail with CRU006");
+        };
+        assert_eq!(diagnostics.len(), 1, "{}", lines(&diagnostics));
+        let diagnostic = &diagnostics[0];
+        assert_eq!((diagnostic.code, diagnostic.line, diagnostic.message.as_str()), (90006, line, message));
+    }
+}
+
+#[test]
+fn boot_reports_an_unmatched_load_glob_at_the_imported_tuple() {
+    let game = Game::new();
+    game.write("src/shared/globs.ts", "export const GLOBS = [\n    \"src/server/*Store.ts\",\n] as const;");
+    game.main(
+        r#"import { boot } from "@trioforge/crucible/server";
+import { GLOBS } from "../shared/globs";
+boot({ load: [...GLOBS] });"#,
+    );
+    let Err(Failure::Crucible(diagnostics)) = game.try_compile() else {
+        panic!("the unmatched glob must fail with CRU006");
+    };
+    assert_eq!(diagnostics.len(), 1, "{}", lines(&diagnostics));
+    let diagnostic = &diagnostics[0];
+    assert_eq!(diagnostic.code, 90006);
+    assert_eq!(game.relative(diagnostic), "src/shared/globs.ts");
+    assert_eq!(diagnostic.line, 2);
+    assert_eq!(diagnostic.message, "CRU006: load glob matches no module.");
 }
 
 #[test]

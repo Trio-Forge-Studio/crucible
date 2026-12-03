@@ -191,7 +191,7 @@ impl Extension for Crucible {
 
     fn lower_expression(&self, cx: &mut LowerCx<'_, '_>, n: Node) -> Option<Expr> {
         match self.state.facts.get(&cx.site(n))? {
-            Fact::Load(glob) => Some(lower::load(glob)),
+            Fact::Load(globs) => Some(lower::load(globs)),
             _ => None,
         }
     }
