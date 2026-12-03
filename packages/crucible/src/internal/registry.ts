@@ -1,5 +1,6 @@
 import type { CrucibleObject } from "../crucible-object";
 import type { EmittedClass } from "../emit";
+import { createLogger } from "../logging";
 import { FrameHook, hooks, type HookMask } from "./hooks";
 import { ImplementerSet } from "./implementers";
 import { drain } from "./lifecycle";
@@ -120,6 +121,7 @@ export function define(klass: AnyClass, emitted: EmittedClass, first = false) {
 	const base = {
 		id,
 		klass,
+		log: createLogger(emitted.name),
 		hooks: hooks().overrides(klass),
 		deps: emitted.deps.map((dep): Dep =>
 			typeIs(dep, "string") ? { id: dep as TypeId, all: false } : { id: dep.all as TypeId, all: true },

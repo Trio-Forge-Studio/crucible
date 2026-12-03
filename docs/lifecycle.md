@@ -6,6 +6,8 @@ Game code is classes. A class that extends `Subsystem` is a Subsystem. `boot` co
 
 A registered class is named, declared at the top level of its module, has no type parameters and has a public constructor. Code never calls `new` on one. `new` outside Crucible throws `constructed outside Crucible`. `crucible docs diagnostics` lists the compile errors for each rule on this page.
 
+Both Subsystems and behaviours have a protected, read-only `this.log`. Its source is the class name. See [Logging](logging.md) for log levels and sinks.
+
 ## Write a Subsystem
 
 ```ts

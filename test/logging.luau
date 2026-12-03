@@ -304,7 +304,18 @@ return {
 		w.log:info("before boot")
 		spec.eq(w.e.gameLogs[1].message, "before boot", "module log")
 		local sample = require("./lib/sample-world").new()
+		local multiplierSources = {}
+		local logging = sample.server.graph.module("logging").Logging
+		local subscription = logging:addSink({
+			write = function(record)
+				if record.template == "coin multiplier {multiplier}" then
+					table.insert(multiplierSources, record.source)
+				end
+			end,
+		})
 		sample:bootServer()
+		subscription:disconnect()
+		spec.list(multiplierSources, { "Wallet" }, "the booted subsystem logs under its class name")
 		for index, level in { "game debug", "game info", "game warn", "deliberate game error" } do
 			spec.has(sample.server.engine.gameLogs[index].message, `S2 {level}`, "sample level before boot")
 		end
@@ -353,5 +364,22 @@ return {
 		spec.eq(#client.e.gameLogs, 1, "client output receives record")
 		server.log:info("server record")
 		spec.eq(received, 1, "server sink receives server record")
+	end,
+	["L14 a class name can exceed the manual logger name limit"] = function()
+		local w = require("./lib/boot-world")()
+		local sources = {}
+		w.graph.module("logging").Logging:addSink({
+			write = function(record)
+				table.insert(sources, record.source)
+			end,
+		})
+		local name = string.rep("A", 257)
+		w.service(name, {
+			awake = function(self)
+				self.log:info("awake")
+			end,
+		})
+		w.boot()
+		spec.list(sources, { name }, "the sink receives the full class name")
 	end,
 }

@@ -1,12 +1,15 @@
+import type { Logger } from "../logging";
+
 /** @internal Public API rule 1: a Subsystem has `awake` and `start` but no `onEnable`, `onDisable` or `onDestroy`. */
 export const enum Kind {
 	Subsystem,
 	Behaviour,
 }
 
-/** @internal What lifecycle reads from a class record. The registry's records extend it. */
+/** @internal What object state keeps from a class record. The registry's records extend it. */
 export interface LifeRecord {
 	readonly kind: Kind;
+	readonly log: Logger;
 }
 
 /** @internal An object the `construct` effect built. Lifecycle never reads it. */

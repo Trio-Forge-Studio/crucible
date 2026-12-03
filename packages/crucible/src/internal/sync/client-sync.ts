@@ -100,7 +100,11 @@ export function installClientSync(fault: FaultSender) {
 	sendFault = fault;
 	if (installed) return;
 	installed = true;
-	define(ClientSync, { kind: "subsystem", id: "Crucible.ClientSync" as TypeId, deps: [], provides: [] }, true);
+	define(
+		ClientSync,
+		{ kind: "subsystem", id: "Crucible.ClientSync" as TypeId, name: "ClientSync", deps: [], provides: [] },
+		true,
+	);
 }
 
 useSyncCheck(checkCharmSync);

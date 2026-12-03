@@ -45,7 +45,7 @@ try {
 		`import { Subsystem, type All } from "@trioforge/crucible";
 import * as emit from "@trioforge/crucible/emit";
 export class Provider extends Subsystem {}
-emit.defineClass(Provider, { kind: "subsystem", id: "consumer:Provider", deps: [], provides: [] });
+emit.defineClass(Provider, { kind: "subsystem", id: "consumer:Provider", name: "Provider", deps: [], provides: [] });
 export const provider = emit.resolve<Provider>("consumer:Provider");
 export const providers: All<Provider> = emit.resolveAll<Provider>("consumer:Provider");
 export const value = emit.attribute<number>({}, "value", 0);

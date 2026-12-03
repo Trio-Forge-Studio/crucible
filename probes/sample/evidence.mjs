@@ -12,7 +12,13 @@ export function markerLines(native, runId) {
 	if (first < 0) return [];
 	return lines
 		.slice(first)
-		.filter((line) => line.includes("S1|") || line.includes("Sample.") || line.includes("S2 "));
+		.filter(
+			(line) =>
+				line.includes("S1|") ||
+				line.includes("Sample.") ||
+				line.includes("S2 ") ||
+				/\[(Wallet|Hud)\]/.test(line),
+		);
 }
 
 // Each step must raise the owner's coins and the total by the gain the client reports, in order. A fresh profile starts
