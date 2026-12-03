@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use crucible_abi::record::{
-    ALL, ATTRIBUTES, BEHAVIOUR, CHECK, DEPS, ID, INSTANCE, KIND, NAME, PROVIDES, REQUIRED, SUBSYSTEM, TAG,
+    ALL, ATTRIBUTES, BEHAVIOUR, CHECK, DEPS, FIELD_START, ID, INSTANCE, KIND, NAME, PROVIDES, REQUIRED, SUBSYSTEM, TAG,
 };
 use crucible_abi::{ATTRIBUTE, DEFINE_CLASS, N, RECEIVE, RESOLVE, RESOLVE_ALL, T};
 use crucible_compiler::extension::{Kind, LowerCx, Node};
@@ -92,6 +92,9 @@ pub(crate) fn register(cx: &mut LowerCx<'_, '_>, class: &Class, local: &Name) ->
         keyed(DEPS, Expr::Table(deps)),
         keyed(PROVIDES, ids(&class.provides)),
     ];
+    if let Some(start) = class.field_start {
+        fields.push(keyed(FIELD_START, Expr::Number(start as f64)));
+    }
     if class.kind == ClassKind::Behaviour {
         fields.push(keyed(TAG, string(class.tag.as_deref().unwrap_or("invalid"))));
         fields.push(keyed(INSTANCE, ids(&class.instance)));

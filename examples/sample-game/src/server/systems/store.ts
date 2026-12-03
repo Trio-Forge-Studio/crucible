@@ -10,3 +10,11 @@ export class Store extends Subsystem {
 		print("S2 store shutdown");
 	}
 }
+
+export class StoreStatus extends Subsystem {
+	public awakeInstance?: StoreStatus;
+
+	protected override awake() {
+		this.awakeInstance = this;
+	}
+}

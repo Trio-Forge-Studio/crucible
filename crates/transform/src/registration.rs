@@ -45,6 +45,10 @@ fn is_concrete_class(d: Node) -> bool {
     d.kind() == Kind::ClassDeclaration && !d.combined_modifier_flags().intersects(ModifierFlags::Abstract)
 }
 
+fn is_instance_field(node: Node) -> bool {
+    node.kind() == Kind::PropertyDeclaration && !node.combined_modifier_flags().intersects(ModifierFlags::Static)
+}
+
 /// A global script, or a `declare global` block in a module.
 pub(crate) fn is_global(declaration: Node) -> bool {
     if !declaration.file().is_module() {
@@ -227,8 +231,8 @@ impl Walk<'_, '_> {
             return;
         }
         match self.macro_at(n) {
-            Some(Macro::Inject) => {
-                self.inject_rules(n);
+            Some(Macro::Inject) if self.inject_field(n).is_none() => {
+                self.inject_rules(n, false);
                 let target = self.inject_target(n);
                 self.store(n, Fact::Inject(target));
             }
@@ -240,7 +244,7 @@ impl Walk<'_, '_> {
             Some(Macro::Icon) => self.icon(n),
             Some(Macro::Receive) => self.receive(n, file),
             Some(Macro::Declaration(kind)) => self.declaration(n, kind, file),
-            None => {}
+            Some(Macro::Inject) | None => {}
         }
         self.profile_store_call(n, file);
     }
@@ -402,11 +406,17 @@ impl Walk<'_, '_> {
             && (!all || self.generic_target(t, Generic::Target, &mut HashSet::new()));
         let concrete_behaviour = self.kind_of(t) == Some(ClassKind::Behaviour)
             && t.symbol().is_some_and(|s| s.declarations().into_iter().any(is_concrete_class));
-        if !nominal || instance || t.flags().intersects(TypeFlags::Union) || generic || (!all && concrete_behaviour) {
+        if !nominal
+            || instance
+            || t.flags().intersects(TypeFlags::Union)
+            || generic
+            || self.is_own_class(t)
+            || (!all && concrete_behaviour)
+        {
             let message = if concrete_behaviour {
                 "Inject All<X> or call X.get(instance) for a concrete behaviour."
             } else {
-                "Constructor parameter must be a plain class, interface or All<T>."
+                "A dependency must be a plain class, interface or All<T>."
             };
             self.report(at, Code::Rule(1), message);
             return Dependency::Invalid;
@@ -473,25 +483,44 @@ impl Walk<'_, '_> {
     fn registration(&mut self, node: Node) -> Option<Class> {
         let instance = self.instance_type(node)?;
         let kind = self.kind_of(instance)?;
-        if node.combined_modifier_flags().intersects(ModifierFlags::Abstract | ModifierFlags::Ambient)
+        if node.combined_modifier_flags().intersects(ModifierFlags::Ambient)
             || node.flags().intersects(NodeFlags::Ambient)
         {
             return None;
         }
-        let mut constructor = None;
+        let mut lineage = Vec::new();
         let mut current = Some(instance);
         let mut visited = HashSet::new();
         while let Some(c) = current
             && visited.insert(c)
+            && !self.is_own_class(c)
         {
-            let declaration =
-                c.symbol().and_then(|s| s.declarations().into_iter().find(|d| d.kind() == Kind::ClassDeclaration));
-            constructor = declaration.and_then(|d| d.members().iter().find(|m| m.kind() == Kind::Constructor));
-            if constructor.is_some() {
-                break;
+            if let Some(declaration) = c.symbol().and_then(|s| {
+                s.declarations()
+                    .into_iter()
+                    .find(|d| matches!(d.kind(), Kind::ClassDeclaration | Kind::ClassExpression))
+            }) {
+                lineage.push(declaration);
             }
             current = self.bases(c).first().copied();
         }
+        let mut fields = Vec::new();
+        for declaration in lineage.iter().rev() {
+            for field in declaration.members().iter().filter(|m| is_instance_field(*m)) {
+                if let Some(call) = field.initializer()
+                    && self.is_macro_call(call, Macro::Inject)
+                {
+                    if *declaration == node {
+                        self.store(call, Fact::FieldInject(fields.len()));
+                    }
+                    fields.push(self.field_dependency(call, field));
+                }
+            }
+        }
+        if node.combined_modifier_flags().intersects(ModifierFlags::Abstract) {
+            return None;
+        }
+        let constructor = lineage.iter().find_map(|d| d.members().iter().find(|m| m.kind() == Kind::Constructor));
         let hidden = constructor
             .is_some_and(|c| c.combined_modifier_flags().intersects(ModifierFlags::Private | ModifierFlags::Protected));
         if node.kind() != Kind::ClassDeclaration
@@ -522,6 +551,8 @@ impl Walk<'_, '_> {
             let t = self.cx.type_of_symbol(parameter);
             deps.push(self.dependency(t, declaration, false));
         }
+        let field_start = (!fields.is_empty()).then_some(deps.len());
+        deps.extend(fields);
         let mut provides = Vec::new();
         let mut stack = vec![instance];
         let mut seen = HashSet::new();
@@ -544,7 +575,8 @@ impl Walk<'_, '_> {
             stack.extend(next.into_iter().rev());
         }
         let id = self.type_id(instance, node);
-        let mut class = Class { kind, id, deps, provides, tag: None, instance: Vec::new(), attributes: Vec::new() };
+        let mut class =
+            Class { kind, id, deps, field_start, provides, tag: None, instance: Vec::new(), attributes: Vec::new() };
         if kind == ClassKind::Behaviour {
             let member = |w: &mut Self, name: &str| {
                 let property = w.cx.property_of_type(instance, name)?;
@@ -756,11 +788,32 @@ impl Walk<'_, '_> {
         }
     }
 
-    fn inject_rules(&mut self, n: Node) {
-        let t = n.type_arguments().get(0).map(|own| self.cx.type_from_type_node(own));
+    fn inject_field(&mut self, call: Node) -> Option<Node> {
+        let field = call.parent().filter(|p| is_instance_field(*p) && p.initializer() == Some(call))?;
+        self.instance_type(field.parent()?).and_then(|t| self.kind_of(t))?;
+        Some(field)
+    }
+
+    fn field_dependency(&mut self, call: Node, field: Node) -> Dependency {
+        if let Some(dep) = self.state.field_deps.get(&call) {
+            return dep.clone();
+        }
+        let dep = if let Some(t) = self.inject_rules(call, true) {
+            self.global_references(call.type_arguments().get(0), field, &mut HashSet::new());
+            self.dependency(t, field, false)
+        } else {
+            Dependency::Invalid
+        };
+        self.state.field_deps.insert(call, dep.clone());
+        dep
+    }
+
+    fn inject_rules(&mut self, n: Node, field: bool) -> Option<Type> {
+        let argument = n.type_arguments().get(0);
+        let t = argument.map(|own| self.cx.type_from_type_node(own));
         let target = t.map(|t| self.all_target(t).unwrap_or(t));
         let mut inside = false;
-        let mut parent = n.parent();
+        let mut parent = if field { None } else { n.parent() };
         while let Some(p) = parent {
             if matches!(p.kind(), Kind::ClassDeclaration | Kind::ClassExpression)
                 && !p.combined_modifier_flags().intersects(ModifierFlags::Abstract)
@@ -775,18 +828,32 @@ impl Walk<'_, '_> {
             self.report(
                 n,
                 Code::Rule(5),
-                "inject requires a class, interface or All target outside registered classes.",
+                "inject requires a class, interface or All target, and inside a registered class only an instance field initializer may call it.",
             );
+            if field {
+                return None;
+            }
         }
         if let Some(target) = target
             && self.generic_target(target, Generic::Target, &mut HashSet::new())
         {
-            self.report(
-                n,
-                Code::Rule(14),
-                "inject targets must not instantiate generic parameters except string tags.",
-            );
+            // A field's All type reference also checks this target. Report at the same site so the diagnostic is unique.
+            if field && t.is_some_and(|t| self.all_target(t).is_some()) {
+                self.report(
+                    argument.unwrap_or(n),
+                    Code::Rule(14),
+                    "All targets must not instantiate generic parameters except string tags.",
+                );
+            } else {
+                self.report(
+                    n,
+                    Code::Rule(14),
+                    "inject targets must not instantiate generic parameters except string tags.",
+                );
+            }
+            return None;
         }
+        t
     }
 
     fn inject_target(&mut self, call: Node) -> Dependency {
@@ -801,11 +868,7 @@ impl Walk<'_, '_> {
     }
 
     fn attribute_rules(&mut self, n: Node) {
-        let field = n.parent().filter(|p| {
-            p.kind() == Kind::PropertyDeclaration
-                && p.initializer() == Some(n)
-                && !p.combined_modifier_flags().intersects(ModifierFlags::Static)
-        });
+        let field = n.parent().filter(|p| is_instance_field(*p) && p.initializer() == Some(n));
         let behaviour = field
             .and_then(|f| f.parent())
             .and_then(|class| self.instance_type(class))

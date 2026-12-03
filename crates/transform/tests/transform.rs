@@ -754,6 +754,89 @@ fn the_positive_fixture_compiles_to_luau_and_hidden_collections_resolve() {
 }
 
 #[test]
+fn field_dependencies_follow_constructor_parameters_and_inherited_fields() {
+    let game = Game::new();
+    game.write(
+        "src/server/base.ts",
+        r#"
+import { inject, Subsystem } from "@trioforge/crucible";
+export interface BaseFirst { first(): void; }
+export interface BaseSecond { second(): void; }
+export abstract class Base extends Subsystem {
+    private readonly first = inject<BaseFirst>();
+    private readonly second = inject<BaseSecond>();
+}
+"#,
+    );
+    game.main(
+        r#"
+import { inject, type All } from "@trioforge/crucible";
+import { Base } from "./base";
+interface Param { param(): void; }
+interface One { one(): void; }
+interface Many { many(): void; }
+export class First extends Base {
+    private readonly one = inject<One>();
+    private readonly many = inject<All<Many>>();
+    constructor(private readonly param: Param) { super(); }
+}
+export class Second extends Base {
+    private readonly many = inject<All<Many>>();
+}
+"#,
+    );
+    let classes = classes(&game.facts(), "src/server/main.ts");
+    let first = Dependency::One("fixture-game/server/base:BaseFirst".into());
+    let second = Dependency::One("fixture-game/server/base:BaseSecond".into());
+    let many = Dependency::All(id("Many"));
+    assert_eq!(
+        class(&classes, "First").deps,
+        [Dependency::One(id("Param")), first.clone(), second.clone(), Dependency::One(id("One")), many.clone()]
+    );
+    assert_eq!(class(&classes, "Second").deps, [first, second, many]);
+    let luau = game.luau("server/main.luau");
+    has(
+        &luau,
+        "deps = { \"fixture-game/server/main:Param\", \"fixture-game/server/base:BaseFirst\", \"fixture-game/server/base:BaseSecond\", \"fixture-game/server/main:One\", {\n\t\tall = \"fixture-game/server/main:Many\",\n\t} },",
+    );
+    has(&luau, "self.one = __crucible.resolveField(2)");
+    has(&luau, "self.many = __crucible.resolveField(3)");
+    has(&luau, "fieldStart = 1");
+    has(&luau, "fieldStart = 0");
+    let base = game.luau("server/base.luau");
+    has(&base, "self.first = __crucible.resolveField(0)");
+    has(&base, "self.second = __crucible.resolveField(1)");
+}
+
+#[test]
+fn rejected_field_dependencies_are_reported_once_even_when_inherited() {
+    let game = Game::new();
+    game.main(
+        r#"import { CrucibleBehaviour, inject, Subsystem, type All } from "@trioforge/crucible";
+class ConcreteBehaviour extends CrucibleBehaviour<"Concrete"> {}
+interface Generic<T> { value: T; }
+abstract class Base extends Subsystem {
+    private readonly invalid = inject<ConcreteBehaviour>();
+    private readonly missing = inject();
+    private readonly structural = inject<{ value: string }>();
+    private readonly generic = inject<All<Generic<string>>>();
+}
+export class First extends Base {}
+export class Second extends Base {}
+"#,
+    );
+    assert_eq!(
+        game.found(),
+        [
+            "CRU001@src/server/main.ts:5",
+            "CRU005@src/server/main.ts:6",
+            "CRU005@src/server/main.ts:7",
+            "CRU014@src/server/main.ts:8"
+        ]
+    );
+}
+
+#[test]
 fn exact_line_diagnostics_and_reviewer_bypasses() {
     let prefix = "import { Subsystem, CrucibleBehaviour, inject, type All } from \"@trioforge/crucible\";\n";
     let cases = [
@@ -771,7 +854,19 @@ fn exact_line_diagnostics_and_reviewer_bypasses() {
             "CRU014",
             "interface H<T> { value: T; }\nexport abstract class Openable<Tag extends string> extends CrucibleBehaviour<Tag, Model> {}\nexport abstract class B<Tag extends string> extends Openable<Tag> implements H<number> { value = 1; }\nexport class Door extends B<\"Door\"> {}",
         ),
-        ("CRU005", "export class Bad extends Subsystem { field = inject<Subsystem>(); }"),
+        ("CRU001", "export class Bad extends Subsystem { field = inject<Subsystem>(); }"),
+        (
+            "CRU005",
+            "interface Store { value: number; }\nexport class Bad extends Subsystem { protected override awake() { inject<Store>(); } }",
+        ),
+        (
+            "CRU005",
+            "interface Store { value: number; }\nexport class Bad extends Subsystem { static field = inject<Store>(); }",
+        ),
+        (
+            "CRU005",
+            "interface Store { value: number; }\nexport class Bad extends Subsystem { field = inject<Store>() ?? { value: 0 }; }",
+        ),
         ("CRU005", "export const bad = inject();"),
         ("CRU009", "export class Bad extends Subsystem { onInit() {} }"),
         ("CRU009", "export class Bad extends Subsystem { Update() {} }"),
@@ -1001,7 +1096,7 @@ fn folder_sides_include_inherited_members_and_the_nearest_segment() {
 #[test]
 fn every_rule_reports_together_without_a_panic() {
     let game = Game::new();
-    game.main("import { Subsystem, inject } from \"@trioforge/crucible\";\nimport \"@trioforge/crucible/emit\";\ninterface Promise<T> { value: T; }\ninterface Generic<T = string> { value: T; }\nexport class Concrete extends Subsystem { protected override preRender() {} onInit() {} field = inject<Subsystem>(); protected override start(): Promise<void> | undefined { return undefined; } }\nconst Alias = Concrete;\nexport class Derived extends Alias implements Generic { value = \"value\"; }");
+    game.main("import { Subsystem, inject } from \"@trioforge/crucible\";\nimport \"@trioforge/crucible/emit\";\ninterface Promise<T> { value: T; }\ninterface Generic<T = string> { value: T; }\nexport class Concrete extends Subsystem { protected override preRender() {} onInit() {} static field = inject<Subsystem>(); protected override start(): Promise<void> | undefined { return undefined; } }\nconst Alias = Concrete;\nexport class Derived extends Alias implements Generic { value = \"value\"; }");
     game.write("src/client/negative.ts", "import { Subsystem } from \"@trioforge/crucible\"; export class Bad extends Subsystem { protected override onShutdown() {} }");
     let Err(Failure::Crucible(diagnostics)) = game.try_compile() else {
         panic!("the rules fail the compile");

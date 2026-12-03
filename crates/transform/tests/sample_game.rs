@@ -82,7 +82,16 @@ fn sample_game_checks_and_every_site_is_answered() {
     let controller = class(&facts, "/server/systems/controller.ts");
     assert_eq!(controller.kind, ClassKind::Subsystem, "Controller is a subsystem");
     assert_eq!(controller.id, Some(id("server/systems/controller:Controller")), "Controller's type id");
-    assert_eq!(controller.deps, [Dependency::One(id("server/systems/store:Store"))], "Controller injects Store");
+    assert_eq!(
+        controller.deps,
+        [
+            Dependency::One(id("server/systems/store:Store")),
+            Dependency::One(id("server/systems/store:StoreStatus")),
+            Dependency::One(id("server/systems/store:Store")),
+        ],
+        "Controller lists its constructor parameter before its fields"
+    );
+    assert_eq!(controller.field_start, Some(1), "Controller has one constructor parameter");
 
     let member = class(&facts, "/server/systems/member.ts");
     assert_eq!(member.kind, ClassKind::Behaviour, "Member is a behaviour");
@@ -154,8 +163,10 @@ fn the_sample_game_compiles_with_its_registrations_and_boot_globs() {
     );
     let controller = source("server/systems/controller.luau");
     assert!(controller.contains(
-        "__crucible.defineClass(Controller, {\n\tkind = \"subsystem\",\n\tid = \"@trioforge/crucible-sample-game/server/systems/controller:Controller\",\n\tdeps = { \"@trioforge/crucible-sample-game/server/systems/store:Store\" },\n\tprovides = {},\n})"
+        "__crucible.defineClass(Controller, {\n\tkind = \"subsystem\",\n\tid = \"@trioforge/crucible-sample-game/server/systems/controller:Controller\",\n\tdeps = { \"@trioforge/crucible-sample-game/server/systems/store:Store\", \"@trioforge/crucible-sample-game/server/systems/store:StoreStatus\", \"@trioforge/crucible-sample-game/server/systems/store:Store\" },\n\tprovides = {},\n\tfieldStart = 1,\n})"
     ));
+    assert!(controller.contains("self.status = __crucible.resolveField(0)"));
+    assert!(controller.contains("self.storeField = __crucible.resolveField(1)"));
     let member = source("server/systems/member.luau");
     assert!(member.contains("self.speed = __crucible.attribute(self, \"speed\", 17)"));
     assert!(member.contains("\ttag = \"S2Member\",\n\tinstance = { \"Part\" },\n\tattributes = {"));
