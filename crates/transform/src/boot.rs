@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use crucible_abi::{PACKAGE, SUBPATHS};
-use crucible_compiler::extension::{Kind, Node};
+use crucible_compiler::extension::{Kind, Node, NodeFlags};
 
 use crate::Code;
 use crate::api::normalize;
@@ -48,6 +48,13 @@ fn skip_wrappers(mut n: Node) -> Node {
         n.kind(),
         Kind::ParenthesizedExpression | Kind::AsExpression | Kind::TypeAssertionExpression | Kind::SatisfiesExpression
     ) {
+        n = n.expression();
+    }
+    n
+}
+
+fn skip_parens(mut n: Node) -> Node {
+    while n.kind() == Kind::ParenthesizedExpression {
         n = n.expression();
     }
     n
@@ -111,21 +118,87 @@ impl Walk<'_, '_> {
                 .flatten()
                 .filter(|i| i.kind() == Kind::ArrayLiteralExpression);
             let Some(entries) = entries else {
-                self.report(property, Code::Rule(6), "load must be an array of string literals.");
+                self.report(property, Code::Rule(6), "load must be an array literal.");
                 continue;
             };
+            let mut literals = Vec::new();
+            let mut seen = Vec::new();
             for entry in entries.elements().iter() {
-                if entry.kind() != Kind::StringLiteral {
-                    self.report(entry, Code::Rule(6), "load entry must be a string literal.");
-                    continue;
-                }
-                match self.load_glob(entry.text()) {
-                    Ok(glob) => self.store(entry, Fact::Load(glob.into())),
-                    Err(message) => self.report(entry, Code::Rule(6), message),
+                if let Err((at, message)) = self.load_entries(entry, &mut seen, &mut literals) {
+                    self.report(at, Code::Rule(6), message);
                 }
             }
+            let mut globs = Vec::with_capacity(literals.len());
+            for literal in literals {
+                match self.load_glob(literal.text()) {
+                    Ok(glob) => globs.push(glob.into_boxed_str()),
+                    Err(message) => self.report(literal, Code::Rule(6), message),
+                }
+            }
+            self.store(entries, Fact::Load(globs.into_boxed_slice()));
         }
         self.store(call, Fact::Boot);
+    }
+
+    fn load_entries(
+        &mut self,
+        entry: Node,
+        seen: &mut Vec<Node>,
+        out: &mut Vec<Node>,
+    ) -> Result<(), (Node, &'static str)> {
+        match entry.kind() {
+            Kind::StringLiteral | Kind::NoSubstitutionTemplateLiteral => {
+                out.push(entry);
+                Ok(())
+            }
+            Kind::SpreadElement => {
+                let tuple = self
+                    .load_tuple(skip_parens(entry.expression()))
+                    .filter(|tuple| !seen.contains(tuple))
+                    .ok_or((entry, "load spread must name a const array of string literals declared as const."))?;
+                seen.push(tuple);
+                let result = tuple.elements().iter().try_for_each(|entry| self.load_entries(entry, seen, out));
+                seen.pop();
+                result
+            }
+            _ => Err((entry, "load entry must be a string literal or a spread of an as const string tuple.")),
+        }
+    }
+
+    fn load_tuple(&mut self, reference: Node) -> Option<Node> {
+        match reference.kind() {
+            Kind::Identifier => {}
+            Kind::PropertyAccessExpression => {
+                let namespace = skip_parens(reference.expression());
+                if namespace.kind() != Kind::Identifier
+                    || !self.cx.symbol_at(namespace)?.declarations().iter().any(|d| d.kind() == Kind::NamespaceImport)
+                {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+        let symbol = self.cx.symbol_at(reference)?;
+        let declaration = self.cx.aliased(symbol).value_declaration()?;
+        if declaration.kind() != Kind::VariableDeclaration
+            || !declaration.combined_node_flags().intersects(NodeFlags::Const)
+        {
+            return None;
+        }
+        let initializer = skip_parens(declaration.initializer()?);
+        if initializer.kind() != Kind::AsExpression {
+            return None;
+        }
+        let annotation = initializer.type_node()?;
+        if annotation.kind() != Kind::TypeReference
+            || !annotation.type_arguments().is_empty()
+            || annotation.type_name().kind() != Kind::Identifier
+            || annotation.type_name().text() != "const"
+        {
+            return None;
+        }
+        let tuple = skip_parens(initializer.expression());
+        (tuple.kind() == Kind::ArrayLiteralExpression).then_some(tuple)
     }
 
     /// A load glob, relative to the package root, as the instance path pattern of the modules it matches.

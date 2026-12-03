@@ -258,6 +258,6 @@ pub(crate) fn boot(cx: &mut LowerCx<'_, '_>, call: Node) -> Expr {
     callee.call(args)
 }
 
-pub(crate) fn load(glob: &str) -> Expr {
-    string(glob)
+pub(crate) fn load(globs: &[Box<str>]) -> Expr {
+    Expr::Table(globs.iter().map(|glob| Field::Item(string(glob))).collect())
 }
