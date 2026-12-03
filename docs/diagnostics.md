@@ -467,7 +467,7 @@ CRU033 checks LuaTuple values in conditions, logical operands, equality operands
 
 CRU034 checks arrays passed to `pairs` and `ipairs`. Maps and unconstrained values are allowed.
 
-CRU035 checks direct `RunService` frame signal connections from a constructor, `awake`, or `start` in a Subsystem or CrucibleBehaviour, including inherited abstract bases. It covers `Connect`, `Once`, and `ConnectParallel` on `Heartbeat`, `PostSimulation`, `Stepped`, `PreSimulation`, `RenderStepped`, `PreRender`, and `PreAnimation`. Nested callbacks and other methods are allowed. A behaviour may assign a connection to `this.field` when its own or an inherited `onDestroy` calls `this.field.Disconnect()` or `this.field?.Disconnect()`.
+CRU035 checks direct `RunService` frame signal connections from a constructor, `awake`, or `start` in a Subsystem or CrucibleBehaviour, including inherited abstract bases. It covers `Connect`, `Once`, and `ConnectParallel` on `Heartbeat`, `PostSimulation`, `Stepped`, `PreSimulation`, `RenderStepped`, `PreRender`, and `PreAnimation`. Nested callbacks and other methods are allowed. A Subsystem or behaviour may pass the connection directly to Crucible's `own` or to a `Lifetime` handle's `own` method. A behaviour may assign a connection to `this.field` when its own or an inherited `onDestroy` calls `this.field.Disconnect()` or `this.field?.Disconnect()`.
 
 CRU036 rejects a `destroy` method on a Subsystem. It also rejects Subsystem fields initialized by `Janitor()`, `new Janitor()` or a call to Crucible's `lifetime()`. It follows aliases of Crucible's function. A Subsystem method can create a lifetime when work starts.
 
