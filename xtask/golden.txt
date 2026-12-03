@@ -1,5 +1,5 @@
 # The SHA-256 of every file `pnpm build` writes, recorded by `cargo xtask golden record`.
-64c3101b3534beb63cab0a87fe02f88fc56fb043dada90155eadd08ec75fa089  build/sample-game.rbxl
+e1d997842232edfd45d7e6bd6edd3e968ed6ef45585288782b757096649c8e86  build/sample-game.rbxl
 5d69cf99a9741048855decb1d8cb5d7668f362f40c769d1500ce8f9c20dd319f  examples/sample-game/include/Promise.lua
 4f7183154d504d5f20e5d20f208b4c6542a712038923665be58c75aafd043f68  examples/sample-game/include/RuntimeLib.lua
 c407724f5566d478265eec4fa078608407db0efbacec4f89d5ac946d07587a20  examples/sample-game/out/client/main.client.luau
@@ -139,6 +139,8 @@ e394f6d69db60d3a0e4e806b7e94e6a0933ddaa11fedbd7d090aa5e205432891  packages/cruci
 4ca5e642d038a3060c1ec13a739b1315b0a757350ecec7eed36cbed9174566d4  packages/crucible/out/internal/network/server-session.luau
 8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881  packages/crucible/out/internal/network/session.d.ts
 0683c69565229a6e60e5551a4630b2dc446feffe7b2b16e46f47d566cb862357  packages/crucible/out/internal/network/session.luau
+8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881  packages/crucible/out/internal/players.d.ts
+bd910474e4d9097d4cab5784aa58ae98846759db31140d113184015064bf2e2d  packages/crucible/out/internal/players.luau
 8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881  packages/crucible/out/internal/port.d.ts
 b78d3b81e9572f6da3739b363ddffb86ba815b7dafb3bc4b9e528833d1540b85  packages/crucible/out/internal/port.luau
 8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881  packages/crucible/out/internal/reactive/charm.d.ts
@@ -191,8 +193,8 @@ e586cbec78efd8533ce575f31d4d09cb16786a009adfbf9b1de53084f508e1ed  packages/cruci
 14d302e97c5485a7ec6e6a31d1f17c34008f9ee9d53afe8537bb5022bc88351c  packages/crucible/out/replicated.luau
 40a9795f38a14f9acc3430754c3ed007f2c9ae5e75dcf35f8866df5288b6be84  packages/crucible/out/server/data.d.ts
 ffe36bdc0e0bb566df5e82383e27e83c64a9fdc8ff162c4ea0c11484455df983  packages/crucible/out/server/data.luau
-ed6e5d755b55ffe8a5e346e56432f4a0cb70bc1e22dbc6bad76f02dc02cc0f00  packages/crucible/out/server/index.d.ts
-130749b44c1bac50d4221ec64d097d0034cc05ba9dcba171939b7c5d9073c8a0  packages/crucible/out/server/init.luau
+6bd6464fd2f6fa6ade7e63fd3b8a0f15da958e1319c995984347d07cc5339517  packages/crucible/out/server/index.d.ts
+18dfe815def8321796fdc21801061ac874b15c879c2df98f492fd3827730ad84  packages/crucible/out/server/init.luau
 cef6af19e92459dd2e351be613c59c38af7af6acb2b1ccff9e4630f482a1f845  packages/crucible/out/server/publish.d.ts
 63da1081ad9a20454b068295c657642aaa80a39f0b647bd3474ed12d3bfec5c0  packages/crucible/out/server/publish.luau
 d7cf59ddb87ecfaead788a5b791351fef3b412b65485a57931303f2d60fd4c05  packages/crucible/out/subsystem.d.ts
