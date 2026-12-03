@@ -4,7 +4,9 @@ import { boot as bootSide } from "../internal/boot";
 import { installConfigRuntime } from "../internal/configs/runtime";
 import { networkPort } from "../internal/network/port";
 import { ServerSession } from "../internal/network/server-session";
+import { trackPlayers } from "../internal/players";
 import { installServerSync } from "../internal/sync/server-sync";
+import type { Lifetime } from "../reactive";
 import "../internal/data/record-bindings";
 import { installDataRuntime } from "../internal/data/runtime";
 
@@ -41,6 +43,24 @@ function active(): ServerSession {
 
 installConfigRuntime();
 installDataRuntime();
+
+export function forEachPlayer(setup: (player: Player, life: Lifetime) => void): () => void {
+	const players = game.GetService("Players");
+	return trackPlayers(
+		{
+			players: () => players.GetPlayers(),
+			onPlayerAdded: (listener) => {
+				const connection = players.PlayerAdded.Connect(listener);
+				return () => connection.Disconnect();
+			},
+			onPlayerRemoving: (listener) => {
+				const connection = players.PlayerRemoving.Connect(listener);
+				return () => connection.Disconnect();
+			},
+		},
+		setup,
+	);
+}
 
 export function boot(options: BootOptions) {
 	const network = new ServerSession(networkPort());
