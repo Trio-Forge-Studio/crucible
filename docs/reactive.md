@@ -195,6 +195,22 @@ export class DriveSession {
 }
 ```
 
+### Player lifetimes
+
+On the server, `forEachPlayer(setup)` runs `setup(player, life)` for every player already present and for each later joiner. Setup must return without yielding. Effects, watches, scopes, and cleanups created in setup belong to that player's `Lifetime`. When the player leaves, their lifetime ends.
+
+The returned function stops tracking players and ends all current player lifetimes. If you call `forEachPlayer` inside an owner such as a Subsystem, ending that owner also stops tracking. If setup throws, Crucible ends that player's lifetime and rethrows the error. A throw during the initial call also stops tracking and ends the other player lifetimes.
+
+```ts
+import { onCleanup } from "@trioforge/crucible";
+import { forEachPlayer } from "@trioforge/crucible/server";
+
+export const stopTracking = forEachPlayer((player) => {
+	print(`Started tracking ${player.Name}`);
+	onCleanup(() => print(`Stopped tracking ${player.Name}`));
+});
+```
+
 ### Cleanups
 
 `onCleanup(release)` registers `release` with the current owner. Register it right after you acquire the resource, so a later throw in the same hook or run leaks nothing.
