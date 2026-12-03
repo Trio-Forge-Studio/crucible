@@ -2,7 +2,7 @@ export { Subsystem } from "./subsystem";
 export type { CrucibleObject } from "./crucible-object";
 export type { All } from "./all";
 export { inject } from "./inject";
-export { attribute } from "./attribute";
+export { attribute, type Attribute } from "./attribute";
 export { CrucibleBehaviour, type BehaviourClass } from "./crucible-behaviour";
 
 export interface BootOptions {

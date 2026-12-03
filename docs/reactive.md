@@ -41,7 +41,7 @@ print(coins()); // 15
 
 `computed(read)` makes a cached value derived from others, `untracked(read)` reads without tracking, and `batch(run)` holds the effects that the writes inside `run` reach until it returns. Charm's documentation describes the rest of its API.
 
-An atom, a computed and a replicated declaration are plain functions of no arguments. A getter that reads them, such as `() => this.open() && !this.locked()`, tracks the same way.
+Atoms, computeds, replicated declarations, and behaviour attribute getters track reads when called with no arguments. A getter that reads them, such as `() => this.open() && !this.locked()`, tracks the same way.
 
 A profile handle reads the same way, with `handle()`, but it is a callable table, not a function. Charm's `computed`, `listen` and `subscribe`, and `useAtom` from `vide-charm`, fail at run time when they are given one, so pass them `() => handle()`. The types do not catch it, because a handle's call signature matches `() => T`. Crucible's `effect` and `watch` call their source themselves, so `watch(handle, onChange)` works.
 

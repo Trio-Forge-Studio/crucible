@@ -372,12 +372,13 @@ tests["emit attribute uses the matching construction claim and keeps false and z
 		end,
 	})
 	w.seal()
-	local state = w.track(record, { speed = 0, open = false })
+	local atom = w.graph.package("@rbxts/charm/src").atom
+	local state = w.track(record, { speed = atom(0), open = atom(false), label = atom(nil), absent = atom(nil) })
 	w.admit({ state })
-	spec.eq(state.object.speed, 0, "zero admitted")
-	spec.eq(state.object.open, false, "false admitted")
-	spec.eq(state.object.label, "fallback", "absent fallback")
-	spec.eq(state.object.absent, nil, "absent optional")
+	spec.eq(state.object.speed(), 0, "zero admitted")
+	spec.eq(state.object.open(), false, "false admitted")
+	spec.eq(state.object.label(), "fallback", "absent fallback")
+	spec.eq(state.object.absent(), nil, "absent optional")
 	spec.eq(w.claim.readClaim(), nil, "clear")
 	spec.eq(pcall(class.new), false, "unclaimed construction fails")
 	w.claim.setClaim(state)

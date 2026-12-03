@@ -1,3 +1,5 @@
+import type { Atom } from "@rbxts/charm";
+
 /** @internal Public API rule 1: a Subsystem has `awake` and `start` but no `onEnable`, `onDisable` or `onDestroy`. */
 export const enum Kind {
 	Subsystem,
@@ -133,8 +135,7 @@ export interface ObjectState extends LifeState {
 	readonly work: Work.Object;
 	readonly record: LifeRecord;
 	readonly instance?: Instance;
-	/** A behaviour's validated attributes, read when binding admitted it. The behaviour holds it read-only. */
-	readonly attributes?: Record<string, unknown>;
+	readonly attributes?: Record<string, Atom<unknown>>;
 	/** Set by the Construct step. Undefined while Unconstructed and after a constructor throw. */
 	object?: LifeObject;
 	/** On the work stack. A request for a queued object only changes `want`; its next step reads it. */
