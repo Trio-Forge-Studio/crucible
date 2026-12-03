@@ -55,7 +55,12 @@ const mutants = [
 		"\t\tthis.limitedCounts.set(definition, (this.limitedCounts.get(definition) ?? 0) + 1);\n",
 		"",
 	],
-	["every drop is reported", SS, "\t\tif (!bucket.reported) {", "\t\tif (true as boolean) {"],
+	[
+		"every drop is reported",
+		SS,
+		"\t\tif (!bucket.reported && receiverOf(definition)?.limited === undefined) {",
+		"\t\tif (receiverOf(definition)?.limited === undefined) {",
+	],
 	[
 		"players share one bucket",
 		SS,

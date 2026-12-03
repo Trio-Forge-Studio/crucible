@@ -13,7 +13,8 @@ local function declare(r)
 		Spin = r.emit.toServer("Rate.Spin", n["nil"], 5, 1),
 		Hold = r.emit.toServer("Rate.Hold", n["nil"], 1, 3),
 		Boost = r.emit.askServer("Rate.Boost", n.string, n.string, nil, 5, 1),
-		Wait = r.emit.toServer("Rate.Wait", n["nil"], 1),
+		Answer = r.emit.askServer("Rate.Answer", n.string, n.string, nil, 1),
+		Wait = r.emit.toServer("Rate.Wait", n["nil"], 1, 64),
 	}
 end
 
@@ -54,6 +55,16 @@ local function server(link)
 					return `sold {item}`
 				end)
 			end
+			self.answer = s.emit.receive(self, "answer", m.Answer, function(player, item)
+				count(`Answer {player.Name}`)
+				return `sold {item}`
+			end, {
+				limited = function(player, ...)
+					spec.eq(select("#", ...), 0, "the fallback receives only the player")
+					count(`Limited {player.Name}`)
+					return `wait, {player.Name}`
+				end,
+			})
 			self.wait = s.emit.receive(self, "wait", m.Wait, function()
 				link.held = coroutine.running()
 				coroutine.yield()
@@ -207,6 +218,55 @@ return {
 		end)
 		link:flush()
 		spec.eq(next.value.value, "sold cap", "the bucket is still full")
+		link:assertClean()
+	end,
+	["an over-rate ask can answer with its limited callback before opening the body"] = function()
+		local link = Link.new()
+		local m = server(link)
+		local ann = link:join("Ann", client)
+		local function ask(item)
+			local result = link:run(function()
+				return ann.Network.ask(ann.m.Answer, item)
+			end)
+			link:flush()
+			return result.value
+		end
+		spec.eq(ask("hat").value, "sold hat", "the main callback answers within the rate")
+		local limited = ask("cap")
+		spec.eq(limited.ok, true, "the limited callback returns a normal reply")
+		spec.eq(limited.value, "wait, Ann", "the limited callback sees the player")
+		local bad = h.bytes(string.format("01 %02x 03 01", m.Answer.index))
+		link:inject(ann, bad, { ["1"] = 5 })
+		link:inject(ann, bad, { ["1"] = 5 })
+		link:flush()
+		spec.eq(link.calls["Answer Ann"], 1, "over-rate asks skip the main callback")
+		spec.eq(link.calls["Limited Ann"], 2, "a malformed sidecar reaches the fallback once")
+		spec.eq(link.server.Network.limited(m.Answer), 2, "answered asks count and replays do not")
+		spec.eq(
+			link.server.logged("Crucible dropped Rate.Answer from Ann: over its rate of 1 per second"),
+			0,
+			"the limited callback handles the rate response"
+		)
+		link:assertClean()
+	end,
+	["a limited callback shares the active handler cap"] = function()
+		local link = Link.new()
+		local m = server(link)
+		local ann = link:join("Ann", client)
+		local first = link:run(function()
+			return ann.Network.ask(ann.m.Answer, "hat")
+		end)
+		link:flush()
+		spec.eq(first.value.value, "sold hat", "the first ask spends the allowance")
+		sends(ann, ann.m.Wait, 64)
+		link:flush()
+		local next = link:run(function()
+			return ann.Network.ask(ann.m.Answer, "cap")
+		end)
+		link:flush()
+		spec.eq(next.value.reason, "overloaded", "the peer has no room for the limited callback")
+		spec.eq(link.calls["Limited Ann"], nil, "the limited callback did not run")
+		spec.eq(link.server.Network.limited(m.Answer), 1, "the overloaded ask still exceeded its rate")
 		link:assertClean()
 	end,
 	["a malformed event spends the allowance and counts when it is over"] = function()

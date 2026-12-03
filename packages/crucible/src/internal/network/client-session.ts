@@ -279,7 +279,7 @@ export class ClientSession extends Session {
 		const receiver = receiverOf(definition);
 		if (receiver === undefined) return this.unreceived(definition);
 		if (this.peer.counted >= L.MAX_ACTIVE_HANDLERS) return this.fail(this.peer, FailReason.Overloaded);
-		this.start(this.peer, receiver, [value]);
+		this.start(this.peer, receiver, receiver.callback, [value]);
 	}
 
 	private answer(

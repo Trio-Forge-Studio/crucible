@@ -183,7 +183,7 @@ export class ServerSession extends Session {
 			return true;
 		}
 		this.limitedCounts.set(definition, (this.limitedCounts.get(definition) ?? 0) + 1);
-		if (!bucket.reported) {
+		if (!bucket.reported && receiverOf(definition)?.limited === undefined) {
 			bucket.reported = true;
 			runtimeDiagnostic(
 				"warning",
@@ -236,7 +236,10 @@ export class ServerSession extends Session {
 		if (!this.admit(peer, definition)) {
 			if (event) return;
 			peer.lastRequestNonce = nonce;
-			return refuse(ErrorReason.Limited);
+			const receiver = receiverOf(definition);
+			if (receiver?.limited === undefined) return refuse(ErrorReason.Limited);
+			if (peer.counted >= L.MAX_ACTIVE_HANDLERS) return refuse(ErrorReason.Overloaded);
+			return this.start(peer, receiver, receiver.limited, [player], { definition, nonce });
 		}
 		const [opened, reader] = pcall(openBody, packet as buffer, sidecar as Record<string, Instance>, header);
 		if (!opened) return this.reject(peer, definition, definition.name, failureReason(reader));
@@ -249,7 +252,7 @@ export class ServerSession extends Session {
 			const receiver = receiverOf(definition);
 			if (receiver === undefined) return this.unreceived(definition);
 			if (peer.counted >= L.MAX_ACTIVE_HANDLERS) return this.fail(peer, FailReason.Overloaded);
-			return this.start(peer, receiver, [player, value]);
+			return this.start(peer, receiver, receiver.callback, [player, value]);
 		}
 		peer.lastRequestNonce = nonce;
 		const [decoded, value] = pcall(decodeBody, definition.input, "request", reader);
@@ -260,7 +263,7 @@ export class ServerSession extends Session {
 		const receiver = receiverOf(definition);
 		if (receiver === undefined) return refuse(ErrorReason.Unavailable);
 		if (peer.counted >= L.MAX_ACTIVE_HANDLERS) return refuse(ErrorReason.Overloaded);
-		this.start(peer, receiver, [player, value], { definition, nonce });
+		this.start(peer, receiver, receiver.callback, [player, value], { definition, nonce });
 	}
 
 	private ready(peer: Peer) {

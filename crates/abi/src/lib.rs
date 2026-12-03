@@ -11,7 +11,7 @@ pub use declaration::declaration;
 /// that is added, removed, renamed, moved or retyped. Version 2 adds the `crucible:experience` handles, which a runtime's
 /// `grant` must read, so a compiler that checks grants by handle never compiles against a runtime that has none. Version 3
 /// passes `toServer` and `askServer` a per-player rate and burst, which an older runtime would ignore.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// The field of the runtime's `package.json` that records the ABI version the runtime implements.
 pub const MANIFEST_FIELD: &str = "crucibleAbi";
@@ -97,6 +97,7 @@ pub const RECEIVE: Function = Function {
         required("field", STRING),
         required("target", PASSED),
         required("callback", PASSED),
+        optional("options", PASSED),
     ],
 };
 

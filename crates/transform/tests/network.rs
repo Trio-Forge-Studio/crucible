@@ -971,7 +971,8 @@ export class Good extends Base {{
  readonly loose = receive(Event, mutable);
  readonly ready = receive(ClientReady, p => cond ? () => print(p.Name) : undefined);
  readonly readyBlock = receive(ClientReady, p => {{ if(cond) return () => print(p.Name); }});
- readonly request = receive(Ask, (p, s) => s.size());
+ readonly request = receive(Ask, (p, s) => s.size(), {{ limited: p => p.Name.size() }});
+ readonly requestAny = receive(AskAny, () => 1, {{ limited(rater) {{ return rater.Name; }} }});
  readonly made = receive(Event, factory());
 }}",
             receiver_header()
@@ -989,9 +990,11 @@ export class Good extends Base {{
     has(&luau, "self.input = __crucible.receive(self, \"input\", Event, function(p, s)");
     has(&luau, "self.plain = __crucible.receive(self, \"plain\", Event, function() end)");
     has(&luau, "self.made = __crucible.receive(self, \"made\", Event, (factory()))");
+    has(&luau, "limited = function(p)");
+    has(&luau, "limited = function(rater)");
     has(&game.luau("client/good.luau"), "self.out = __crucible.receive(self, \"out\", Out, function(s)");
 
-    let bad: [(&str, &str); 23] = [
+    let bad: [(&str, &str); 26] = [
         ("CRU021", "const x = receive(Event, () => {});"),
         (
             "CRU021",
@@ -1044,6 +1047,15 @@ export class Good extends Base {{
         (
             "CRU012",
             "function later(): Promise<number> { return undefined as never; } class X extends Subsystem { readonly r = receive(AskAny, () => later()); }",
+        ),
+        ("CRU012", "class X extends Subsystem { readonly r = receive(AskAny, () => 1, { limited: async () => 2 }); }"),
+        (
+            "CRU012",
+            "function later(): Promise<number> { return undefined as never; } const opts = { limited: later }; class X extends Subsystem { readonly r = receive(AskAny, () => 1, opts); }",
+        ),
+        (
+            "CRU021",
+            "const opts = { limited(p: Player) { return p.Name.size(); } }; class X extends Subsystem { readonly r = receive(Ask, () => 1, opts); }",
         ),
     ];
     let game = fresh();
@@ -3134,6 +3146,9 @@ fn an_unknown_response_accepts_an_empty_callback_and_callbacks_that_break_their_
         ("receive(ClientReady, (p: string) => {})", 2345),
         ("receive(Ask, (p, s) => s)", 2322),
         ("receive<ToServer<number>>(Event, (p, n) => {})", 2345),
+        ("receive(Event, () => {}, { limited: () => 1 })", 2345),
+        ("receive(Ask, () => 1, { limited: () => \"wait\" })", 2322),
+        ("receive(Ask, () => 1, { limited: (_: Player, body: string) => body.size() })", 2322),
     ] {
         let game = written(&[("src/shared/messages.ts", messages.to_owned()), ("src/server/case.ts", receiver(field))]);
         assert_eq!(type_codes(&game), [("src/server/case.ts:1".to_owned(), code)], "{field}");

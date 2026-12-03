@@ -210,6 +210,8 @@ A method with a hook's exact name is `async` or has a return type that includes 
 
 To fix it, make the hook or callback synchronous and start asynchronous work with `task.spawn` inside it, as `crucible docs lifecycle` describes. Give an event callback a block body. `crucible docs networking` lists what each target's callback takes and returns.
 
+The same async rule applies to the `limited` callback of an ask.
+
 ```ts
 import { receive, Subsystem } from "@trioforge/crucible";
 import { Collect } from "../shared/messages";
@@ -388,9 +390,12 @@ export const Highlight = toClient<{ readonly parts: { readonly part?: BasePart }
 CRU021: receive() must initialize a readonly instance field of a Subsystem.
 CRU021: A receiver field cannot shadow an inherited receiver.
 CRU021: receive target must be exactly one message token or ClientReady.
+CRU021: receive() limited must be a function without a self argument.
 ```
 
 `receive()` is the whole initializer of a `readonly`, non-static field of a class that extends `Subsystem`. Its field name is not the name of a `receive()` field in a base class. Its first argument has the type of one `ToServer`, `ToClient` or `AskServer` token, or is `ClientReady`. A union of tokens fails. To fix it, declare one `private readonly` field per message on the Subsystem, as `crucible docs networking` shows.
+
+Write the `limited` callback as an arrow function or give it an explicit `this: void` parameter.
 
 ## CRU022
 
