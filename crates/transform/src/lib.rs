@@ -14,7 +14,7 @@ mod registration;
 use std::collections::HashMap;
 use std::path::Path;
 
-use crucible_abi::{EMIT as EMIT_ENTRY, MANIFEST_FIELD, PACKAGE, UNDECLARED, VERSION};
+use crucible_abi::{EMIT as EMIT_ENTRY, MANIFEST_FIELD, PACKAGE, RESOLVE_FIELD, UNDECLARED, VERSION};
 #[cfg(feature = "test-support")]
 use crucible_compiler::extension::Span;
 use crucible_compiler::extension::{
@@ -111,6 +111,7 @@ pub struct Crucible {
 #[derive(Default)]
 pub(crate) struct State {
     facts: HashMap<SiteId, Fact>,
+    field_deps: HashMap<Node, facts::Dependency>,
     network: network::Network,
     grants: grants::Grants,
     icons: IconMode,
@@ -182,6 +183,9 @@ impl Extension for Crucible {
     fn lower_call(&self, cx: &mut LowerCx<'_, '_>, call: Node) -> Option<Expr> {
         match self.state.facts.get(&cx.site(call))? {
             Fact::Inject(dependency) => Some(lower::inject(cx, call, dependency)),
+            Fact::FieldInject(index) => {
+                Some(cx.helper(&EMIT, RESOLVE_FIELD.name).call(vec![Expr::Number(*index as f64)]))
+            }
             Fact::Attribute => Some(lower::attribute(cx, call)),
             Fact::Declaration(declaration) => Some(lower::declaration(cx, call, declaration)),
             Fact::Receive { field } => Some(lower::receive(cx, call, field)),

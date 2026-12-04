@@ -639,7 +639,7 @@ test("v2 binding: frame hook removal finishes its body before teardown of itself
 	spec.list(events, { "update", "continued", "disable I", "destroy I", "disable J", "destroy J" }, "scope order")
 end)
 
-test("public binding declarations compile; all reserved names reject; compiled usage inherits Update", function()
+test("compiled behaviour inherits hooks and initializes an injected dependency, attribute, and class logger", function()
 	local result = require("@lune/process").exec("node", { "test/lib/binding-consumer.mjs" })
 	spec.eq(result.code, 0, result.stdout .. result.stderr)
 	local w = World()
@@ -659,7 +659,13 @@ test("public binding declarations compile; all reserved names reject; compiled u
 				return {
 					import = function(_, _, ...)
 						local parts = { ... }
-						return if parts[#parts] == "emit" then w.emit else { CrucibleBehaviour = w.behaviour }
+						if parts[#parts] == "emit" then
+							return w.emit
+						end
+						return {
+							CrucibleBehaviour = w.behaviour,
+							Subsystem = w.graph.module("subsystem").Subsystem,
+						}
 					end,
 				}
 			end,
@@ -668,11 +674,19 @@ test("public binding declarations compile; all reserved names reject; compiled u
 	spec.eq(rawget(exports.LockerZone, "update"), nil, "no forwarding method")
 	spec.eq(w.hooks.hooks().overrides(exports.LockerZone), 4, "compiled inherited Update")
 
+	local records = w.engine.gameLogs
 	local i = w.tagged("I", "Locker", { Speed = 12 })
 	w.boot()
 	local object = exports.LockerZone:get(i)
 	spec.eq(object.speed(), 12, "compiled field initializer")
 	spec.eq(object.seen, 12, "later field initializer sees admitted value")
+	spec.eq(#records, 1, "the behaviour logs once in awake")
+	spec.eq(records[1].source, "LockerZone", "the logger uses the concrete class name")
+	spec.eq(records[1].context.speed, 12, "the log reads the admitted attribute")
+	spec.eq(records[1].context.fallback, 30, "the log reads the injected dependency")
+	w.engine.setAttribute(i, "Speed", 45)
+	w.engine.flush()
+	spec.eq(object.speed(), 45, "the attribute getter stays reactive")
 end)
 test("act-on 6: caller clears the constructing worker after success throw and yield", function()
 	for _, mode in { "success", "throw", "yield" } do

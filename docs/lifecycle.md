@@ -181,6 +181,28 @@ A parameter can name:
 
 A behaviour's constructor can take Subsystems and `All<T>` in the same way. A parameter cannot be optional, have a default value or be a rest parameter. A concrete behaviour class cannot be a parameter, because many instances of it can exist. Take `All<Spinner>`, or call `Spinner.get(instance)`.
 
+### Instance fields
+
+Initialize an instance field directly with `inject<T>()` to declare the same dependency without a constructor parameter. The same target types and boot checks apply. The field receives its value during construction.
+
+```ts
+import { inject, Subsystem } from "@trioforge/crucible";
+
+export class Scores extends Subsystem {
+	public readonly ready = true;
+}
+
+export class Leaderboard extends Subsystem {
+	private readonly scores = inject<Scores>();
+
+	protected override awake() {
+		assert(this.scores.ready);
+	}
+}
+```
+
+Subsystems and behaviours inherit field dependencies from their abstract bases. Crucible records constructor parameters first, then injected fields from the base class to the derived class, in declaration order within each class.
+
 ### All
 
 `All<T>` holds the enabled objects that provide `T`. An object joins after its `onEnable` returns and leaves before its `onDisable` runs, or when it faults.
@@ -219,7 +241,7 @@ export class Course extends Subsystem {
 
 ### inject
 
-`inject<T>()` returns the one Subsystem that provides `T`, and `inject<All<T>>()` returns the set. It is for code outside registered classes, such as a helper module that a hook calls. Inside a Subsystem or a concrete behaviour, `inject` fails the build with CRU005, so take a constructor parameter there.
+`inject<T>()` returns the one Subsystem that provides `T`, and `inject<All<T>>()` returns the set. In a registered class, the call must be the entire initializer of an instance field. A call in a hook body, a static initializer or a larger field expression fails with CRU005. Outside a registered class, a helper module can call `inject` when it runs.
 
 ```ts
 import { inject } from "@trioforge/crucible";
@@ -230,14 +252,14 @@ export function storeReady() {
 }
 ```
 
-`inject<T>()` throws when it runs before boot, when no Subsystem or more than one class provides `T`, when the provider is faulted, and when the provider is not awake yet. Call it from `start` or later.
+Outside construction, `inject<T>()` throws before boot, when no Subsystem or more than one class provides `T`, or when its provider is faulted or has yet to awaken. Call helpers that use it from `start` or later.
 
 ### What boot checks
 
 `boot` checks the dependency graph before it constructs anything. It fails, naming every problem at once, when:
 
-- Nothing provides a parameter's type.
-- More than one class provides a parameter's type.
+- Nothing provides a dependency's type.
+- More than one class provides a dependency's type.
 - Only behaviours provide it. Take `All<T>` or call `get` instead.
 - Subsystems depend on each other in a cycle. The error reads `dependency cycle A -> B -> A; break it with All<T>`.
 - A class is registered twice.

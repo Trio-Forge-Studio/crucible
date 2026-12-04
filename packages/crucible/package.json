@@ -1,7 +1,7 @@
 {
 	"name": "@trioforge/crucible",
 	"version": "0.8.1",
-	"crucibleAbi": 5,
+	"crucibleAbi": 6,
 	"license": "MIT",
 	"main": "out/init.luau",
 	"types": "out/index.d.ts",

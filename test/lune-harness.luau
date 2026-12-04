@@ -249,8 +249,11 @@ return {
 		assert(a.load(probe) == service, "service double reaches compiled environment")
 		probe:Destroy()
 		local testing = a.import(a.crucible.testing)
-		local Controller = a.import(a.place:GetService("ServerScriptService").TS.systems.controller).Controller
-		local controller = testing.subsystem(Controller, { ready = true })
+		local systems = a.place:GetService("ServerScriptService").TS.systems
+		local Controller = a.import(systems.controller).Controller
+		local status = testing.subsystem(a.import(systems.store).StoreStatus)
+		status:awake()
+		local controller = testing.subsystem(Controller, { ready = true }, status, { ready = true })
 		controller:awake()
 		assert(a.messages[#a.messages] == "S2 controller awake", "compiled class uses same testing registry")
 		a.place:Destroy()

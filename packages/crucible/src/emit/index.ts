@@ -9,6 +9,7 @@ import type { All } from "../all";
 import type { Attribute } from "../attribute";
 import type { CrucibleObject } from "../crucible-object";
 import { define, resolveOne, setFor, type TypeId } from "../internal/registry";
+export { resolveField } from "../internal/registry";
 import type { Abi, Arguments, ParametersOf } from "./abi";
 import type * as Emit from "./index";
 
@@ -23,6 +24,7 @@ interface EmittedBase {
 	readonly name: string;
 
 	readonly deps: readonly EmittedDep[];
+	readonly fieldStart?: number;
 
 	readonly provides: readonly string[];
 }

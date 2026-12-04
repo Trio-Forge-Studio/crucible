@@ -1,6 +1,6 @@
 # Testing
 
-Build one Subsystem or behaviour in a Lune spec with fake constructor arguments and call its hooks, without `boot`.
+Build one Subsystem or behaviour in a Lune spec with fake dependencies and call its hooks, without `boot`.
 
 The entry is `@trioforge/crucible/testing`. It is for specs that run the compiled game, such as Lune specs. Game code cannot import it. The compiler rejects the import with CRU004, the same rule that rejects `@trioforge/crucible/emit`, so the entry never reaches a game build by mistake.
 
@@ -17,10 +17,13 @@ A class loaded in another module graph is not registered there, and `subsystem` 
 
 ## Build a Subsystem
 
-`subsystem(Class, ...args)` builds the class with the arguments given. A constructor that takes a dependency gets whatever table the spec passes.
+`subsystem(Class, ...args)` builds the class with the arguments given. Pass constructor dependencies first, followed by injected field dependencies in declaration order, starting with the oldest base class. The spec supplies the values directly.
 
 ```luau
-local controller = testing.subsystem(Controller, { ready = true })
+local status = {}
+status.awakeInstance = status
+local store = { ready = true }
+local controller = testing.subsystem(Controller, store, status, store)
 controller:awake()
 controller:start()
 controller:onShutdown()
@@ -28,9 +31,11 @@ controller:onShutdown()
 
 Each call builds a new object. `receive()` fields register while the class builds, in the realm `RunService:IsClient()` reports. The entry asks `RunService` only when a `receive()` field registers, so a spec that replaces `RunService` with a double needs `IsClient` only for a class that receives. `subsystem` throws for a behaviour class, naming it.
 
+A missing injected field argument throws an error that names the class and dependency and identifies the testing function to pass it to.
+
 ## Build a behaviour
 
-`behaviour(Class, instance, ...args)` builds a behaviour bound to `instance`. The instance can be a plain table that has a `GetAttribute` method.
+`behaviour(Class, instance, ...args)` builds a behaviour bound to `instance`. After the instance, pass the constructor and field dependencies in the same order as for `subsystem`. The instance can be a plain table that has a `GetAttribute` method.
 
 ```luau
 local part = {

@@ -12,11 +12,11 @@ Several rules depend on the file's side. The side is the nearest folder named `s
 
 | Code | Rule |
 | --- | --- |
-| CRU001 | A constructor parameter must be injectable. |
+| CRU001 | Constructor parameter and field dependencies must be injectable. |
 | CRU002 | A concrete behaviour has one string literal tag. |
 | CRU003 | A registered class is named, non-generic, module-level and publicly constructible. |
 | CRU004 | Imports use only the public Crucible entries. |
-| CRU005 | `inject` names a class, an interface or `All` outside registered classes. |
+| CRU005 | `inject` names a class, an interface or `All`. In registered classes the call must directly initialize an instance field. |
 | CRU006 | `boot` gets literal `load` globs inside the Rojo mapping. |
 | CRU007 | An `attribute()` field is a getter that returns a Roblox attribute value. |
 | CRU008 | A behaviour's instance type is an Instance class or a union of them. |
@@ -46,14 +46,14 @@ Several rules depend on the file's side. The side is the nearest folder named `s
 ## CRU001
 
 ```text
-CRU001: Constructor parameter must be a plain class, interface or All<T>.
+CRU001: A dependency must be a plain class, interface or All<T>.
 CRU001: Inject All<X> or call X.get(instance) for a concrete behaviour.
 CRU001: Optional, defaulted and rest parameters are not injectable.
 ```
 
-Crucible builds each registered class, a non-abstract class that extends `Subsystem` or `CrucibleBehaviour`, and fills its constructor parameters from the classes it has built. The rule checks the parameters of the class's own constructor, or of the nearest base constructor when the class has none.
+Crucible fills the constructor parameters and injected instance fields of each registered class from its providers. The rule checks the class's own constructor parameters, or those of the nearest base constructor when the class has none. It also checks fields from the class and its bases that use `inject` directly.
 
-A parameter type must be a class or an interface named by its declaration, or `All<T>`. The rule rejects primitives, object literal types, unions, enums, `typeof X`, Instance types such as `Part`, and generic instantiations such as `Cache<number>`. It rejects a concrete behaviour class, because many instances of it can exist. It also rejects a parameter with `?`, a default value, or `...`.
+A dependency type must be a class or an interface named by its declaration, or `All<T>`. CRU001 and the checks on `inject` reject primitives, object literal types, unions, enums, `typeof X`, Instance types such as `Part`, framework base classes such as `Subsystem`, and unsupported generic instantiations such as `Cache<number>`. A direct dependency on a concrete behaviour class is invalid because many instances of it can exist. CRU001 also rejects a parameter with `?`, a default value, or `...`.
 
 To fix it, depend on a class or an interface. To reach behaviours, take `All<Door>` and pick from it, or call `Door.get(instance)` when you have the instance. Pass any other value through a field that a hook sets. `crucible docs lifecycle` describes injection.
 
@@ -102,12 +102,12 @@ The runtime no longer ships a `vide` entry, so this rule rejects `@trioforge/cru
 ## CRU005
 
 ```text
-CRU005: inject requires a class, interface or All target outside registered classes.
+CRU005: inject requires a class, interface or All target, and inside a registered class only an instance field initializer may call it.
 ```
 
-An `inject<T>()` call has no type argument, has a type argument that is not a class, an interface or `All<T>`, or sits inside a non-abstract class that extends `Subsystem` or `CrucibleBehaviour`. The rule rejects targets such as `number`, `{ a: number }`, an enum, `typeof X` and a type parameter.
+The rule rejects missing or non-nominal targets, including `number`, `{ a: number }`, enums, `typeof X` and type parameters. In a non-abstract class that extends `Subsystem` or `CrucibleBehaviour`, it also rejects calls in methods, static fields and nested initializer expressions.
 
-To fix it, take the dependency as a constructor parameter inside a registered class. Call `inject` only outside registered classes, with a class, an interface or `All<T>` as its type argument. `crucible docs lifecycle` describes both.
+Pass a class, interface or `All<T>` as the type argument. In a registered class, make `inject<T>()` the entire initializer of an instance field or take the dependency as a constructor parameter. See `crucible docs lifecycle` for examples.
 
 ## CRU006
 

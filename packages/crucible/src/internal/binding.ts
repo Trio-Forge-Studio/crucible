@@ -61,7 +61,7 @@ export function construct(state: ObjectState): CrucibleObject {
 	const [result, value] = call(
 		() => {
 			worker = coroutine.running();
-			setClaim(state);
+			setClaim(state, args);
 			return new record.klass(...(args as unknown as never[]));
 		},
 		undefined,

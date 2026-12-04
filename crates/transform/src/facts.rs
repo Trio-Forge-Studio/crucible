@@ -4,8 +4,9 @@ use crate::declarations::DeclarationKind;
 pub enum Fact {
     /// A class that extends `Subsystem` or `CrucibleBehaviour`, registered with `defineClass`.
     Class(Class),
-    /// An `inject` call. Without a type argument its target is `Invalid`.
     Inject(Dependency),
+    /// An injected field's index among the class's base-first field dependencies.
+    FieldInject(usize),
     Attribute,
     Icon(crate::IconRect),
     /// A declaration macro call, which lowers to the `@trioforge/crucible/emit` function of the same name.
@@ -119,8 +120,9 @@ pub struct Class {
     pub kind: ClassKind,
     pub id: Option<Box<str>>,
     pub name: Box<str>,
-    /// The constructor's parameters in order.
+    /// The constructor's parameters in order, then injected fields in source order, base classes first.
     pub deps: Vec<Dependency>,
+    pub field_start: Option<usize>,
     /// Every base class and implemented interface below Crucible's own classes.
     pub provides: Vec<Box<str>>,
     /// The behaviour's tag literal.
@@ -136,7 +138,7 @@ pub enum Dependency {
     One(Box<str>),
     /// `All<T>`.
     All(Box<str>),
-    /// A target CRU001 or CRU005 rejects, or one without a type id. The pass reports it and the compile fails.
+    /// A rejected target or one without a type id. The pass reports it and the compile fails.
     Invalid,
 }
 
