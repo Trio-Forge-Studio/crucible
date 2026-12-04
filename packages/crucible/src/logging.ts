@@ -29,6 +29,7 @@ export interface SinkSubscription {
 }
 
 export interface Logger {
+	with(context: LogContext): Logger;
 	isEnabled(level: Exclude<LogLevel, LogLevel.Off>): boolean;
 	debug(template: string, context?: LogContext): void;
 	info(template: string, context?: LogContext): void;
@@ -105,6 +106,12 @@ function getDefaultSink(): SinkSubscription {
 	));
 }
 
+function mergeContext(bound: LogContext | undefined, input: LogContext): LogContext {
+	const merged: Record<string, unknown> = bound === undefined ? {} : table.clone(bound);
+	for (const [key, value] of pairs(input)) merged[key] = value;
+	return merged;
+}
+
 function normalize(input?: LogContext): LogProperties {
 	const context: Record<string, string | number | boolean> = {};
 	if (input !== undefined) {
@@ -147,7 +154,13 @@ function render(template: string, context: LogProperties): string {
 	return parts.join("");
 }
 
-function emit(source: string, level: Exclude<LogLevel, LogLevel.Off>, template: string, input?: LogContext) {
+function emit(
+	source: string,
+	level: Exclude<LogLevel, LogLevel.Off>,
+	template: string,
+	bound?: LogContext,
+	input?: LogContext,
+) {
 	if (emitting) return;
 	getDefaultSink();
 	if (level < minimum) return;
@@ -156,7 +169,9 @@ function emit(source: string, level: Exclude<LogLevel, LogLevel.Off>, template: 
 	const [result, failure] = call(
 		() => {
 			const accepted = snapshot.filter((r) => level >= r.minimum);
-			const context = normalize(input);
+			const context = normalize(
+				bound !== undefined && input !== undefined ? mergeContext(bound, input) : (input ?? bound),
+			);
 			const record: LogRecord = table.freeze({
 				sequence: ++sequence,
 				time: loggingPort().now(),
@@ -184,23 +199,26 @@ function emit(source: string, level: Exclude<LogLevel, LogLevel.Off>, template: 
 }
 
 /** @internal */
-export function createLogger(source: string): Logger {
+export function createLogger(source: string, bound?: LogContext): Logger {
 	return {
+		with(context) {
+			return createLogger(source, table.freeze(mergeContext(bound, context)));
+		},
 		isEnabled(level) {
 			getDefaultSink();
 			return level >= minimum;
 		},
 		debug(template, context) {
-			emit(source, LogLevel.Debug, template, context);
+			emit(source, LogLevel.Debug, template, bound, context);
 		},
 		info(template, context) {
-			emit(source, LogLevel.Info, template, context);
+			emit(source, LogLevel.Info, template, bound, context);
 		},
 		warn(template, context) {
-			emit(source, LogLevel.Warning, template, context);
+			emit(source, LogLevel.Warning, template, bound, context);
 		},
 		error(template, context) {
-			emit(source, LogLevel.Error, template, context);
+			emit(source, LogLevel.Error, template, bound, context);
 		},
 	};
 }
