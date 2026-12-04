@@ -8,6 +8,40 @@ use crate::facts::ClassKind;
 
 const CHARM: &str = "@rbxts/charm";
 
+pub(crate) const FRAME_SIGNALS: &[&str] =
+    &["Heartbeat", "PostSimulation", "Stepped", "PreSimulation", "RenderStepped", "PreRender", "PreAnimation"];
+
+pub(crate) fn lineage(cx: &mut ExtractCx<'_>, n: Node, chain: &mut Vec<Node>) -> Option<ClassKind> {
+    if chain.contains(&n) {
+        return None;
+    }
+    chain.push(n);
+    for clause in n.heritage_clauses().iter() {
+        if clause.token() != Kind::ExtendsKeyword {
+            continue;
+        }
+        let base = clause.types().get(0)?.expression();
+        let symbol = cx.symbol_at(base)?;
+        let symbol = cx.aliased(symbol);
+        for declaration in symbol.declarations() {
+            if declaration.kind() != Kind::ClassDeclaration {
+                continue;
+            }
+            if cx.package_of(declaration).as_deref() == Some(PACKAGE) {
+                match declaration.name().map(|name| name.text()) {
+                    Some("Subsystem") => return Some(ClassKind::Subsystem),
+                    Some("CrucibleBehaviour") => return Some(ClassKind::Behaviour),
+                    _ => {}
+                }
+            }
+            if let Some(kind) = lineage(cx, declaration, chain) {
+                return Some(kind);
+            }
+        }
+    }
+    None
+}
+
 #[derive(Clone, Copy)]
 enum Rule {
     FrameHooks,
@@ -116,37 +150,6 @@ impl Lints<'_, '_> {
         self.cx.report(n, code, &message);
     }
 
-    fn lineage(&mut self, n: Node, chain: &mut Vec<Node>) -> Option<ClassKind> {
-        if chain.contains(&n) {
-            return None;
-        }
-        chain.push(n);
-        for clause in n.heritage_clauses().iter() {
-            if clause.token() != Kind::ExtendsKeyword {
-                continue;
-            }
-            let base = clause.types().get(0)?.expression();
-            let symbol = self.cx.symbol_at(base)?;
-            let symbol = self.cx.aliased(symbol);
-            for declaration in symbol.declarations() {
-                if declaration.kind() != Kind::ClassDeclaration {
-                    continue;
-                }
-                if declaration.file().path().contains("/node_modules/@trioforge/crucible/") {
-                    match declaration.name().map(|name| name.text()) {
-                        Some("Subsystem") => return Some(ClassKind::Subsystem),
-                        Some("CrucibleBehaviour") => return Some(ClassKind::Behaviour),
-                        _ => {}
-                    }
-                }
-                if let Some(kind) = self.lineage(declaration, chain) {
-                    return Some(kind);
-                }
-            }
-        }
-        None
-    }
-
     fn frame(&mut self, n: Node) {
         let e = n.expression();
         if e.kind() != Kind::PropertyAccessExpression
@@ -162,16 +165,7 @@ impl Lints<'_, '_> {
             return;
         }
         let Some(name) = signal.name().map(|name| name.source_text()) else { return };
-        if !matches!(
-            name,
-            "Heartbeat"
-                | "PostSimulation"
-                | "Stepped"
-                | "PreSimulation"
-                | "RenderStepped"
-                | "PreRender"
-                | "PreAnimation"
-        ) {
+        if !FRAME_SIGNALS.contains(&name) {
             return;
         }
         let mut p = n.parent();
@@ -187,7 +181,7 @@ impl Lints<'_, '_> {
         }
         let Some(owner) = method.parent().filter(|p| p.kind() == Kind::ClassDeclaration) else { return };
         let mut chain = Vec::new();
-        let Some(kind) = self.lineage(owner, &mut chain) else { return };
+        let Some(kind) = lineage(self.cx, owner, &mut chain) else { return };
         if self.owned_connection(n) {
             return;
         }
@@ -239,7 +233,7 @@ impl Lints<'_, '_> {
     }
 
     fn session(&mut self, n: Node) {
-        if self.lineage(n, &mut Vec::new()) != Some(ClassKind::Subsystem) {
+        if lineage(self.cx, n, &mut Vec::new()) != Some(ClassKind::Subsystem) {
             return;
         }
         for m in n.members().iter() {

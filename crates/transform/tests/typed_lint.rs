@@ -133,7 +133,7 @@ fn another_extension_s_report_where_a_crucible_rule_reports_with_the_same_number
     .unwrap_or_else(|d| panic!("the game type-checks: {d:?}"));
     let found: Vec<(u32, u32, i32, &str)> =
         facts.diagnostics.iter().map(|d| (d.line, d.column, d.code, d.message.split(':').next().unwrap())).collect();
-    assert_eq!(found, [(4, 51, 90035, "CRU035"), (4, 51, 90035, "echo")]);
+    assert_eq!(found, [(4, 51, 90035, "CRU035"), (4, 51, 90035, "echo"), (4, 51, 90043, "CRU043")]);
 }
 
 #[test]

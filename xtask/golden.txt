@@ -1,11 +1,11 @@
 # The SHA-256 of every file `pnpm build` writes, recorded by `cargo xtask golden record`.
-0b7a7fd2e0b162a36ddcf0ecc2f94260330343b62e78d66ddd24e69eb2524e4b  build/sample-game.rbxl
+a0e0209a7a7215a64c9753ce4bd1a5d854d5020b43d2a683d1edce97fb33ece3  build/sample-game.rbxl
 5d69cf99a9741048855decb1d8cb5d7668f362f40c769d1500ce8f9c20dd319f  examples/sample-game/include/Promise.lua
 4f7183154d504d5f20e5d20f208b4c6542a712038923665be58c75aafd043f68  examples/sample-game/include/RuntimeLib.lua
 c407724f5566d478265eec4fa078608407db0efbacec4f89d5ac946d07587a20  examples/sample-game/out/client/main.client.luau
 14365c518620213f61bdcb1bb864463fbe8f73d276b0e0a08d9c5806025fe4bd  examples/sample-game/out/client/systems/hud.luau
 efde9485bb08d5ed537adaf88a74774d28d1dafff967a114a497d782614b8917  examples/sample-game/out/client/systems/menu.luau
-f3a9699b46caab33611a70de95c929fbc5f1dbca3694fe258e430937a06075ab  examples/sample-game/out/client/systems/renderer.luau
+5e86fe96d25322f17b991beab02792f10217c49dd6e730fa51144f80b74ddd54  examples/sample-game/out/client/systems/renderer.hot.luau
 32063fa1b3d3d4848f4a0df2ba861690b3409f408a366e80f1a4dea56d4808ce  examples/sample-game/out/server/legacy.luau
 35177f16be8f4bcc17e20d3f54c10a9fb7adf708e90ed5a4bd53048e50f87ba3  examples/sample-game/out/server/main.server.luau
 807dc2ddd5ad8c9bedea553764042b222b6dc610252e947654783f6ac4643381  examples/sample-game/out/server/stats-import.luau
