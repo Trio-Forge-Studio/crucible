@@ -10,11 +10,13 @@ import {
 	untracked,
 	type ReactiveNode,
 } from "@rbxts/charm";
+import { enginePort } from "../binding";
 import { runtimeDiagnostic } from "../diagnostics";
-import { closeScope, drain, enabling, hasEnded, openScope } from "../lifecycle";
+import { closeScope, drain, enabling, hasEnded, openScope, within } from "../lifecycle";
+import { FrameEvent } from "../port";
 import type { ClassRecord } from "../registry";
 import { call, CallResult, running } from "../runner";
-import type { ObjectState } from "../state";
+import { Hook, type ObjectState } from "../state";
 import { checkCharm } from "./charm";
 import { peek, settle } from "./store";
 
@@ -613,6 +615,36 @@ export function createWatch<T>(source: () => T, onChange: (value: T, previous: T
 		previous = value;
 		untracked(onChange, value, before);
 	});
+}
+
+/** @internal */
+export function createEvery(seconds: number, fn: () => void): () => void {
+	if (!typeIs(seconds, "number") || !(seconds > 0 && seconds < math.huge))
+		error(`every() needs a finite interval above zero, got ${tostring(seconds)}`, 0);
+	const owner = resolveOwner();
+	if (owner === undefined)
+		error("every() needs an owner: create it in a Subsystem or behaviour, or inside scope() or lifetime.run()", 0);
+	if (isEnded(owner)) return noop;
+
+	const port = enginePort();
+	const state = owner.state;
+	const interval = scopeOwner(Role.Scope, owner, state);
+	let elapsed = 0;
+	let previous: Owner | undefined;
+	const disconnect = port.onFrame(FrameEvent.Heartbeat, (dt) => {
+		if (isEnded(interval)) return;
+		elapsed += dt;
+		if (elapsed < seconds) return;
+		elapsed = math.fmod(elapsed, seconds);
+		if (previous !== undefined) dispose(previous);
+		if (isEnded(interval)) return;
+		previous = scopeOwner(Role.Scope, interval, state);
+		const [result, value] = within(state, state, Hook.Callback, fn, undefined, undefined, previous);
+		if (result !== CallResult.Ok && state === undefined)
+			runtimeDiagnostic("error", `Crucible: every() callback failed: ${tostring(value)}`);
+	});
+	hold(interval, Release.Call, disconnect);
+	return () => dispose(interval);
 }
 
 /** @internal Lifecycle requests the setup makes apply after it returns, and after a failed setup's releases. */
