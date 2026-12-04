@@ -46,7 +46,7 @@ local function subsystemClass(h, id: string, constructor: (any) -> ())
 		h.root.Subsystem.constructor(self)
 		constructor(self)
 	end
-	h.emit.defineClass(class, { kind = "subsystem", id = id, deps = {}, provides = {} })
+	h.emit.defineClass(class, { kind = "subsystem", id = id, name = id, deps = {}, provides = {} })
 	return class
 end
 

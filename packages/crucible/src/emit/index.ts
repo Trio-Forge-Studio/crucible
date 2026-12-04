@@ -20,6 +20,7 @@ export type EmittedDep = string | { readonly all: string };
 
 interface EmittedBase {
 	readonly id: string;
+	readonly name: string;
 
 	readonly deps: readonly EmittedDep[];
 

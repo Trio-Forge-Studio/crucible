@@ -154,7 +154,7 @@ fn the_sample_game_compiles_with_its_registrations_and_boot_globs() {
     );
     let controller = source("server/systems/controller.luau");
     assert!(controller.contains(
-        "__crucible.defineClass(Controller, {\n\tkind = \"subsystem\",\n\tid = \"@trioforge/crucible-sample-game/server/systems/controller:Controller\",\n\tdeps = { \"@trioforge/crucible-sample-game/server/systems/store:Store\" },\n\tprovides = {},\n})"
+        "__crucible.defineClass(Controller, {\n\tkind = \"subsystem\",\n\tid = \"@trioforge/crucible-sample-game/server/systems/controller:Controller\",\n\tname = \"Controller\",\n\tdeps = { \"@trioforge/crucible-sample-game/server/systems/store:Store\" },\n\tprovides = {},\n})"
     ));
     let member = source("server/systems/member.luau");
     assert!(member.contains("self.speed = __crucible.attribute(self, \"speed\", 17)"));

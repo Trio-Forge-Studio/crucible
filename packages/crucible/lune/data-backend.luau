@@ -469,7 +469,13 @@ function Backend:realm(options)
 			Subsystem.constructor(object)
 			return object
 		end
-		emit.defineClass(class, { kind = "subsystem", id = definition.id, deps = definition.deps or {}, provides = {} })
+		emit.defineClass(class, {
+			kind = "subsystem",
+			id = definition.id,
+			name = definition.id,
+			deps = definition.deps or {},
+			provides = {},
+		})
 	end
 	local function none() end
 	realm.boot.ignite(boot, {

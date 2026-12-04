@@ -13,7 +13,7 @@ export interface BootOptions {
 export { Logging, LogLevel } from "./logging";
 export type { Logger, LogRecord, LogSink, SinkSubscription, LogContext, LogProperties } from "./logging";
 
-export { effect, watch, scope, lifetime, onCleanup, own } from "./reactive";
+export { effect, watch, every, scope, lifetime, onCleanup, own } from "./reactive";
 export type { Lifetime, Ownable } from "./reactive";
 
 export { replicated, replicatedPerPlayer, syncStatus } from "./replicated";

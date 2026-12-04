@@ -334,7 +334,8 @@ These reasons apply to every declaration:
 - `a field of type undefined carries no information; remove it`
 - `recursive payload type`
 - `nonfinite literal`
-- `conflicting widths`, `only numeric width intersections are supported`, and `only a Crucible width brand may intersect number; this brand is foreign`, for number intersections other than one of Crucible's width types
+- `conflicting widths` and `only a Crucible width brand may intersect number; this brand is foreign`, for number intersections other than one of Crucible's width types
+- `only plain object intersections and numeric width brands are supported`, for other intersections
 - `Roblox datatype not supported in v1`, for a Roblox datatype other than `Vector3`, `Color3`, `CFrame` and Instance classes
 - `collection elements and map values cannot admit undefined`, for an array, set or map element that admits `undefined`. A map value in a replicated value, a store, a profile message or a config may admit it.
 - `tuples must be fixed length with no optional or rest elements`
@@ -467,7 +468,7 @@ CRU033 checks LuaTuple values in conditions, logical operands, equality operands
 
 CRU034 checks arrays passed to `pairs` and `ipairs`. Maps and unconstrained values are allowed.
 
-CRU035 checks direct `RunService` frame signal connections from a constructor, `awake`, or `start` in a Subsystem or CrucibleBehaviour, including inherited abstract bases. It covers `Connect`, `Once`, and `ConnectParallel` on `Heartbeat`, `PostSimulation`, `Stepped`, `PreSimulation`, `RenderStepped`, `PreRender`, and `PreAnimation`. Nested callbacks and other methods are allowed. A behaviour may assign a connection to `this.field` when its own or an inherited `onDestroy` calls `this.field.Disconnect()` or `this.field?.Disconnect()`.
+CRU035 checks direct `RunService` frame signal connections from a constructor, `awake`, or `start` in a Subsystem or CrucibleBehaviour, including inherited abstract bases. It covers `Connect`, `Once`, and `ConnectParallel` on `Heartbeat`, `PostSimulation`, `Stepped`, `PreSimulation`, `RenderStepped`, `PreRender`, and `PreAnimation`. Nested callbacks and other methods are allowed. A Subsystem or behaviour may pass the connection directly to Crucible's `own` or to a `Lifetime` handle's `own` method. A behaviour may assign a connection to `this.field` when its own or an inherited `onDestroy` calls `this.field.Disconnect()` or `this.field?.Disconnect()`.
 
 CRU036 rejects a `destroy` method on a Subsystem. It also rejects Subsystem fields initialized by `Janitor()`, `new Janitor()` or a call to Crucible's `lifetime()`. It follows aliases of Crucible's function. A Subsystem method can create a lifetime when work starts.
 

@@ -188,6 +188,9 @@ impl Lints<'_, '_> {
         let Some(owner) = method.parent().filter(|p| p.kind() == Kind::ClassDeclaration) else { return };
         let mut chain = Vec::new();
         let Some(kind) = self.lineage(owner, &mut chain) else { return };
+        if self.owned_connection(n) {
+            return;
+        }
         if kind == ClassKind::Behaviour
             && let Some(p) = parent(n).filter(|p| p.kind() == Kind::BinaryExpression)
         {
@@ -214,6 +217,25 @@ impl Lints<'_, '_> {
              lateUpdate or preRender instead."
         );
         self.report(n, Rule::FrameHooks, &message);
+    }
+
+    fn owned_connection(&mut self, n: Node) -> bool {
+        let Some(call) = parent(n).filter(|p| p.kind() == Kind::CallExpression) else { return false };
+        if call.arguments().get(0).map(unwrap) != Some(n) {
+            return false;
+        }
+        let Some(symbol) = self.cx.symbol_at(unwrap(call.expression())) else { return false };
+        let symbol = self.cx.aliased(symbol);
+        symbol.name() == "own"
+            && symbol.declarations().into_iter().any(|d| {
+                (d.kind() == Kind::FunctionDeclaration
+                    || (d.kind() == Kind::MethodSignature
+                        && d.parent().is_some_and(|p| {
+                            p.kind() == Kind::InterfaceDeclaration
+                                && p.name().is_some_and(|name| name.text() == "Lifetime")
+                        })))
+                    && self.cx.package_of(d).as_deref() == Some(PACKAGE)
+            })
     }
 
     fn session(&mut self, n: Node) {

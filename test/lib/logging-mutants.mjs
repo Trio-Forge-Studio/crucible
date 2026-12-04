@@ -288,6 +288,22 @@ mutants.push([
 	"Warn(escape(`[Crucible] ${message}`))",
 	"L10 native",
 ]);
+mutants.push(
+	[
+		"L15 bound context omitted",
+		L,
+		"return createLogger(source, table.freeze(mergeContext(bound, context)));",
+		"return createLogger(source);",
+		"L15 bound context",
+	],
+	[
+		"L15 bound context wins over call context",
+		L,
+		"? mergeContext(bound, input)",
+		"? mergeContext(input, bound)",
+		"L15 bound context",
+	],
+);
 function run(command, args) {
 	const result = spawnSync(command, args, { cwd: scratch, encoding: "utf8", timeout: 180000 });
 	assert.equal(result.error, undefined, String(result.error));
@@ -302,11 +318,17 @@ try {
 	fs.cpSync(path.join(repo, "crates/compiler/roblox-ts"), path.join(scratch, "crates/compiler/roblox-ts"), {
 		recursive: true,
 	});
-	fs.cpSync(path.join(repo, "test"), path.join(scratch, "test"), { recursive: true });
+	fs.cpSync(path.join(repo, "test/lib"), path.join(scratch, "test/lib"), { recursive: true });
+	fs.copyFileSync(path.join(repo, "test/logging.luau"), path.join(scratch, "test/logging.luau"));
 	fs.cpSync(path.join(repo, "packages/crucible"), path.join(scratch, "packages/crucible"), {
 		recursive: true,
 		filter: (p) => !p.split(path.sep).includes("node_modules"),
 	});
+	fs.symlinkSync(
+		path.join(repo, "packages/compiler-types"),
+		path.join(scratch, "packages/compiler-types"),
+		"junction",
+	);
 	fs.symlinkSync(path.join(repo, "node_modules"), path.join(scratch, "node_modules"), "junction");
 	fs.symlinkSync(
 		path.join(repo, "packages/crucible/node_modules"),
@@ -315,7 +337,8 @@ try {
 	);
 	const originals = new Map(mutants.map(([, file]) => [file, fs.readFileSync(path.join(scratch, file), "utf8")]));
 	const build = () => run(process.execPath, [path.join(repo, "test/lib/compile.mjs"), "packages/crucible"]);
-	assert.equal(build().status, 0, "baseline build");
+	const baselineBuild = build();
+	assert.equal(baselineBuild.status, 0, baselineBuild.stdout + baselineBuild.stderr);
 	const baseline = run("lune", ["run", "test", "logging"]);
 	assert.equal(baseline.status, 0, baseline.stdout + baseline.stderr);
 	let completed = 0;

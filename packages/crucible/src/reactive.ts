@@ -1,5 +1,6 @@
 import {
 	createEffect,
+	createEvery,
 	createLifetime,
 	createScope,
 	createWatch,
@@ -27,6 +28,17 @@ export function effect(body: () => void | (() => void)): () => void {
  */
 export function watch<T>(source: () => T, onChange: (value: T, previous: T) => void): () => void {
 	return createWatch(source, onChange);
+}
+
+/**
+ * Calls `fn` every `seconds` on Heartbeat, starting after the first interval. A long frame calls it only once and
+ * carries the remaining time forward. The callback's effects, scopes and cleanups end before its next call and
+ * when the interval ends. A throw or yield faults the owning object. For a root scope or lifetime it is logged
+ * and the interval continues. Needs a finite positive interval and an owner. Inside `onEnable` it ends at disable.
+ * In the constructor, `awake` or `start` it ends with the object. Returns an idempotent dispose to end it sooner.
+ */
+export function every(seconds: number, fn: () => void): () => void {
+	return createEvery(seconds, fn);
 }
 
 /**

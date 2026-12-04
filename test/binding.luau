@@ -736,7 +736,7 @@ test("v2 binding: subsystems and initially tagged behaviours share one initial b
 	function store:start()
 		table.insert(events, "store start " .. w.emit.resolveAll("A"):size())
 	end
-	w.emit.defineClass(store, { kind = "subsystem", id = "Store", deps = {}, provides = {} })
+	w.emit.defineClass(store, { kind = "subsystem", id = "Store", name = "Store", deps = {}, provides = {} })
 	w.define("A", {
 		awake = function(self)
 			table.insert(events, self.instance.Name .. " awake")

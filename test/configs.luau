@@ -689,7 +689,7 @@ tests["3 104 the registry seals at activation and not on a rolled-back boot"] = 
 	function failing:awake()
 		error("boot fails")
 	end
-	w.emit.defineClass(failing, { kind = "subsystem", id = "Failing", deps = {}, provides = {} })
+	w.emit.defineClass(failing, { kind = "subsystem", id = "Failing", name = "Failing", deps = {}, provides = {} })
 	local ok = pcall(w.ignite)
 	spec.eq(ok, false, "boot rolled back")
 	w.backend:advance(1)
@@ -1291,7 +1291,7 @@ tests["3 104 a declaration after a configless boot throws and a rolled-back boot
 	function failing:start()
 		error("boot fails")
 	end
-	v.emit.defineClass(failing, { kind = "subsystem", id = "Failing", deps = {}, provides = {} })
+	v.emit.defineClass(failing, { kind = "subsystem", id = "Failing", name = "Failing", deps = {}, provides = {} })
 	local ok = pcall(v.ignite)
 	spec.eq(ok, false, "boot rolled back")
 	v.emit.config("AfterRollback", 1, v.n.f64)

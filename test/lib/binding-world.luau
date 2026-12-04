@@ -77,6 +77,7 @@ return function(beforeBinding)
 		w.emit.defineClass(class, {
 			kind = "behaviour",
 			id = id,
+			name = id,
 			deps = options.deps or {},
 			provides = options.provides or {},
 			tag = options.tag or id,

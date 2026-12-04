@@ -506,19 +506,19 @@ impl Walk<'_, '_> {
         }
         let hidden = constructor
             .is_some_and(|c| c.combined_modifier_flags().intersects(ModifierFlags::Private | ModifierFlags::Protected));
-        if node.kind() != Kind::ClassDeclaration
-            || node.name().is_none()
-            || node.parent().is_none_or(|p| p.kind() != Kind::SourceFile)
-            || !node.type_parameters().is_empty()
-            || hidden
-        {
+        let Some(name) = node.name().filter(|_| {
+            node.kind() == Kind::ClassDeclaration
+                && node.parent().is_some_and(|p| p.kind() == Kind::SourceFile)
+                && node.type_parameters().is_empty()
+                && !hidden
+        }) else {
             self.report(
                 node,
                 Code::Rule(3),
                 "Registered classes must be named, non-generic, module-level classes with public constructors.",
             );
             return None;
-        }
+        };
         let symbol = self.cx.symbol_of_declaration(node)?;
         let static_type = self.cx.type_of_symbol(symbol);
         let construct = self.cx.signatures_of_type(static_type, SignatureKind::Construct).first().copied();
@@ -556,7 +556,16 @@ impl Walk<'_, '_> {
             stack.extend(next.into_iter().rev());
         }
         let id = self.type_id(instance, node);
-        let mut class = Class { kind, id, deps, provides, tag: None, instance: Vec::new(), attributes: Vec::new() };
+        let mut class = Class {
+            kind,
+            id,
+            name: name.text().into(),
+            deps,
+            provides,
+            tag: None,
+            instance: Vec::new(),
+            attributes: Vec::new(),
+        };
         if kind == ClassKind::Behaviour {
             let member = |w: &mut Self, name: &str| {
                 let property = w.cx.property_of_type(instance, name)?;

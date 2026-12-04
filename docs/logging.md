@@ -9,6 +9,23 @@ import { Logging, LogLevel } from "@trioforge/crucible";
 import type { Logger, LogRecord, LogSink, SinkSubscription, LogContext, LogProperties } from "@trioforge/crucible";
 ```
 
+## Log from a Subsystem or behaviour
+
+Use `this.log` in a Subsystem or behaviour. Crucible gives each class a protected, read-only `Logger` and uses the class name as the record's `source`. Every instance of a behaviour shares its class's logger.
+
+```ts
+import { Subsystem } from "@trioforge/crucible";
+
+export class Round extends Subsystem {
+	protected override awake() {
+		const log = this.log.with({ phase: "setup" });
+		log.info("round ready");
+	}
+}
+```
+
+This record has the source `Round` and the context field `phase`. Use `Logging.getLogger` for module-level code.
+
 ## Create a logger
 
 Call `Logging.getLogger` once per module, at the top level, with an explicit dotted name. The name is the record's `source`, and the default output prints it in brackets.
@@ -49,6 +66,22 @@ The record keeps a frozen copy of the context. Changing the table after the call
 
 Keep the template constant and put the variable parts in the context. The template is the record's `template`, so sinks can group records by it. Text built into the template with `${}` can contain braces that the renderer reads as placeholders.
 
+## Bind context to a logger
+
+Use `log.with(context)` to create a logger with the same source and add the context fields to every record it writes.
+
+```ts
+import { Logging } from "@trioforge/crucible";
+
+const van = new Instance("Model");
+const log = Logging.getLogger("Delivery.Van").with({ van, route: "North" });
+
+log.info("Van {van} started route {route}");
+log.warn("Van {van} switched to route {route}", { route: "South" });
+```
+
+The logger takes a frozen, shallow copy of the fields when you call `with`. When you chain `with` calls, each call overrides earlier values for matching keys. The context passed to a level method takes precedence over all bound values.
+
 ## Levels and the default output
 
 `LogLevel` has five members in this order: `Debug`, `Info`, `Warning`, `Error`, and `Off`. The method for `Warning` is `warn`. `Off` is only a sink minimum. No record has that level.
@@ -78,7 +111,7 @@ Logging.defaultSink.setMinimum(LogLevel.Warning);
 
 ## Skip work for disabled levels
 
-A call below the minimum of every connected sink returns before it reads the context, renders the message, or creates a record. The context argument itself is still evaluated, because it is an ordinary function argument. If building the context is expensive, check the level first.
+A call below the minimum of every connected sink returns before it reads bound or call-site context, renders the message, or creates a record. The context argument itself is still evaluated, because it is an ordinary function argument. If building the context is expensive, check the level first.
 
 ```ts
 import { Logging, LogLevel } from "@trioforge/crucible";
@@ -119,7 +152,7 @@ subscription.disconnect();
 
 Every record goes to each connected sink whose minimum is at or below the record's level, in the order the sinks were added. The call to `log.info` or another level method runs the sinks before it returns.
 
-Sinks receive game records, from loggers that `getLogger` created, and the one Debug record that `boot` writes from `Crucible.Boot` on each side. Crucible's own runtime diagnostics go to the Roblox output, never to sinks.
+Sinks receive game records from `this.log` and `Logging.getLogger`, plus the one Debug record that `boot` writes from `Crucible.Boot` on each side. Crucible's own runtime diagnostics go to the Roblox output, never to sinks.
 
 These rules apply to a sink:
 
@@ -152,4 +185,4 @@ These rules apply to a sink:
 - `LogProperties` is `Readonly<Record<string, string | number | boolean>>`, the normalized context on a record.
 - `LogSink` is `{ readonly write: (record: LogRecord) => void }`.
 - `SinkSubscription` has `setMinimum(level: LogLevel): void` and `disconnect(): void`.
-- `Logger` has `isEnabled(level)` and the four level methods. `isEnabled` does not accept `LogLevel.Off`.
+- `Logger` has `with(context)`, `isEnabled(level)`, and the four level methods. `isEnabled` does not accept `LogLevel.Off`.
