@@ -1,5 +1,5 @@
 # The SHA-256 of every file `pnpm build` writes, recorded by `cargo xtask golden record`.
-d8b24069cab79f2d3e583a852f095757fc0d15a6df617058925ee55f728fe2e1  build/sample-game.rbxl
+656ec073aebdc26c70636aed113dd73181acbced7360499260f1c5448b7a961a  build/sample-game.rbxl
 5d69cf99a9741048855decb1d8cb5d7668f362f40c769d1500ce8f9c20dd319f  examples/sample-game/include/Promise.lua
 4f7183154d504d5f20e5d20f208b4c6542a712038923665be58c75aafd043f68  examples/sample-game/include/RuntimeLib.lua
 c407724f5566d478265eec4fa078608407db0efbacec4f89d5ac946d07587a20  examples/sample-game/out/client/main.client.luau
@@ -177,8 +177,8 @@ d5b46c19abf5b24dfcc0567c835609321f45e0c09f329882929560e36ec72ba2  packages/cruci
 45ceaad45e41d62e2bc23061dcca6e14ffaaee652a557731edf2d8ea094f6b4a  packages/crucible/out/internal/sync/values.luau
 c527b960451be2c1730f83fd516210f1f049714ef360720edf65ded2839ef151  packages/crucible/out/log-level.d.ts
 2c6dbf0e42b32abe251d2b7d09a1b3ebc6aec1f96a30593b615606e12573dbcf  packages/crucible/out/log-level.luau
-bb2a630c8bf9723750aecab4c87b8a8c8604fedcc63d855c0e0e84d3543892e9  packages/crucible/out/logging.d.ts
-850f69d0e30aaa764735eadfa9e6d342edcb344d3c09141e085909b25ad3245b  packages/crucible/out/logging.luau
+61955210247ce4a2a5dd8d4d57983c3d1c39b347bafcc0984259c1992cb20947  packages/crucible/out/logging.d.ts
+33ee77fd0786d3abd53f68add6afabf00a9f0603b3d969a98afcce467d9990b9  packages/crucible/out/logging.luau
 c411cd3bc53b3237773ca4f6b99b436a16ea2d1bf9c0570ab8790000ec7a282a  packages/crucible/out/maths/spline/curve.d.ts
 69a25f486142bf62cf918ebed8c96a9b8e26deae2abde665943a4e3f736b7384  packages/crucible/out/maths/spline/curve.luau
 1cf32a9ae9aa14d37a436a3329271c563dabc86e705e65d29efa41dad84f5bbf  packages/crucible/out/maths/spline/index.d.ts
