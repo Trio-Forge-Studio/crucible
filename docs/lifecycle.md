@@ -10,6 +10,8 @@ Both Subsystems and behaviours have a protected, read-only `this.log`. Its sourc
 
 ## Write a Subsystem
 
+Save this example as `round.hot.ts` because `update` runs every frame.
+
 ```ts
 import { Subsystem } from "@trioforge/crucible";
 
@@ -40,6 +42,8 @@ Hooks are `protected override` methods. Override only the hooks you need. A Subs
 ## Write a behaviour
 
 A behaviour's first type argument is its CollectionService tag, one string literal. The second is the instance class it accepts, or a union of classes, and defaults to `Instance`. `this.instance` is the tagged instance.
+
+Save this example as `spinner.hot.ts`.
 
 ```ts
 import { attribute, CrucibleBehaviour } from "@trioforge/crucible";
@@ -91,6 +95,8 @@ A required attribute that is missing, or any attribute of the wrong type, keeps 
 | `onShutdown` | Server | No | Once, when the server closes | Yes |
 
 A Subsystem has no `onEnable`, `onDisable` or `onDestroy`, so Crucible never calls them on one. `preRender` and `renderPriority` need a client class, and `onShutdown` needs a server class. A method whose name is one typo from a hook name fails the build with CRU009, as `crucible docs diagnostics` describes. Hooks must be synchronous. An `async` hook fails with CRU012.
+
+Put classes that define `update`, `fixedUpdate`, `lateUpdate`, or `preRender` in a `.hot.ts` or `.hot.tsx` file. The compiler checks frame hooks and functions in hot files for operations that allocate in Luau. Prepare tables and closures at module load, in field initializers, or in a cold hook such as `awake`. See [CRU043 and CRU044](diagnostics.md#cru043) for the naming and allocation rules.
 
 ## Order
 

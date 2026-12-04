@@ -468,7 +468,7 @@ CRU033 checks LuaTuple values in conditions, logical operands, equality operands
 
 CRU034 checks arrays passed to `pairs` and `ipairs`. Maps and unconstrained values are allowed.
 
-CRU035 checks direct `RunService` frame signal connections from a constructor, `awake`, or `start` in a Subsystem or CrucibleBehaviour, including inherited abstract bases. It covers `Connect`, `Once`, and `ConnectParallel` on `Heartbeat`, `PostSimulation`, `Stepped`, `PreSimulation`, `RenderStepped`, `PreRender`, and `PreAnimation`. Nested callbacks and other methods are allowed. A Subsystem or behaviour may pass the connection directly to Crucible's `own` or to a `Lifetime` handle's `own` method. A behaviour may assign a connection to `this.field` when its own or an inherited `onDestroy` calls `this.field.Disconnect()` or `this.field?.Disconnect()`.
+CRU035 checks direct `RunService` frame signal connections from a constructor, `awake`, or `start` in a Subsystem or CrucibleBehaviour, including inherited abstract bases. It covers `Connect`, `Once`, and `ConnectParallel` on `Heartbeat`, `PostSimulation`, `Stepped`, `PreSimulation`, `RenderStepped`, `PreRender`, and `PreAnimation`. CRU035 stops at nested callbacks. CRU043 checks the filename wherever the connection appears. A Subsystem or behaviour may pass the connection directly to Crucible's `own` or to a `Lifetime` handle's `own` method. A behaviour may assign a connection to `this.field` when its own or an inherited `onDestroy` calls `this.field.Disconnect()` or `this.field?.Disconnect()`.
 
 CRU036 rejects a `destroy` method on a Subsystem. It also rejects Subsystem fields initialized by `Janitor()`, `new Janitor()` or a call to Crucible's `lifetime()`. It follows aliases of Crucible's function. A Subsystem method can create a lifetime when work starts.
 
@@ -533,3 +533,23 @@ CRU042: The icon atlas has no entry for "house". Run `crucible icons` to update 
 ```
 
 The game's `crucible-icons.lock` must cover every `icon()` call and match the current stroke and Lucide version. Run `crucible icons --group <groupId>` if a new sheet needs an upload. See the [Icons section of the UI guide](ui.md#icons).
+
+## CRU043
+
+```text
+CRU043: Spinner overrides update, which runs every frame. Rename src/spinner.ts to src/spinner.hot.ts.
+```
+
+Use a `.hot.ts` or `.hot.tsx` suffix for any game file that defines a Subsystem or CrucibleBehaviour method named `update`, `fixedUpdate`, `lateUpdate`, or `preRender`. This includes overrides of inherited hooks. The same rule applies anywhere a file connects a RunService frame signal from CRU035 or calls `RunService.BindToRenderStep`. Use `name.hot.server.ts` or `name.hot.client.ts` for entry scripts. Rojo removes the side suffix and keeps `.hot`, so `spinner.hot.ts` becomes the ModuleScript `spinner.hot`. Use `./spinner.hot` in imports and the hot name in exact boot globs.
+
+## CRU044
+
+```text
+CRU044: An object literal allocates in hot code.
+```
+
+The compiler checks frame hooks even before you rename their file. In a hot file it also checks every function, including callbacks. Module setup, field initializers, constructors, and the Crucible hooks `awake`, `onEnable`, `start`, `onDisable`, `onDestroy`, and `onShutdown` may allocate while they run.
+
+The rule reports table and array literals, constructors such as TypeScript classes, `Map` and `Set`, spread and rest syntax, new closures, interpolated templates and string concatenation. It also reports operations that build a fresh table, such as `map`, `mapFiltered`, `filter`, `filterUndefined`, and `join`. Array `for...of`, destructuring without rest, and Roblox datatypes such as `new Vector3` and CFrame math are allowed.
+
+CRU043 and CRU044 apply to game builds. Inline disable comments do not suppress them.

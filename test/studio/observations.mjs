@@ -39,7 +39,7 @@ local player = game:GetService("Players").LocalPlayer
 while not player:GetAttribute("CrucibleBooted") do task.wait() end
 assert(player:GetAttribute("CrucibleBooted") == true)
 print("S2 observed BOOTED_ATTRIBUTE=true on LocalPlayer")
-local Renderer = require(game.StarterPlayer.StarterPlayerScripts.TS.systems.renderer).Renderer
+local Renderer = require(game.StarterPlayer.StarterPlayerScripts.TS.systems:WaitForChild("renderer.hot")).Renderer
 local original = Renderer.preRender
 local run = game:GetService("RunService")
 local sequence = {}
