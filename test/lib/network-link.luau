@@ -540,7 +540,10 @@ function link:realm(side: string, name: string)
 			end
 			return object
 		end
-		realm.emit.defineClass(class, { kind = "subsystem", id = id, deps = options.deps or {}, provides = {} })
+		realm.emit.defineClass(
+			class,
+			{ kind = "subsystem", id = id, name = id, deps = options.deps or {}, provides = {} }
+		)
 		return class
 	end
 	function realm.behaviour(id, init, methods)
@@ -557,6 +560,7 @@ function link:realm(side: string, name: string)
 		realm.emit.defineClass(class, {
 			kind = "behaviour",
 			id = id,
+			name = id,
 			deps = {},
 			provides = {},
 			tag = id,

@@ -148,6 +148,22 @@ fn registration_payloads_inherited_deps_tags_attributes_provides_and_symbol_iden
 }
 
 #[test]
+fn registration_uses_the_declared_class_name() {
+    let game = Game::new();
+    game.main(&format!("{HEADER}export class Named extends Subsystem {{}}"));
+    let luau = game.luau("server/main.luau");
+    has(
+        &luau,
+        "__crucible.defineClass(Named, {\n\tkind = \"subsystem\",\n\tid = \"fixture-game/server/main:Named\",\n\tname = \"Named\",",
+    );
+
+    game.main(&format!("{HEADER}export default class DefaultExport extends Subsystem {{}}"));
+    let facts = game.facts();
+    let registered = classes(&facts, "src/server/main.ts");
+    assert_eq!(class(&registered, "default").name.as_ref(), "DefaultExport");
+}
+
+#[test]
 fn diagnostic_probes_and_clean_controls_use_exact_source_lines() {
     let game = Game::new();
     let probes = [

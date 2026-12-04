@@ -81,6 +81,47 @@ return {
 		spec.list(walk(list), { "B", "F", "G" }, "an append after compaction")
 	end,
 
+	["some skips members removed during the search and leaves new members for the next search"] = function()
+		local list = newList({ "A", "B", "C", "D" })
+		local tested = {}
+		local found = list:some(function(item)
+			table.insert(tested, item)
+			if item == "A" then
+				list:remove("A")
+				list:remove("B")
+				list:remove("C")
+				list:add("E")
+			end
+			return item == "E"
+		end)
+		spec.eq(found, false, "E joined after the search began")
+		spec.list(tested, { "A", "D" }, "visited only the original members still present")
+		spec.list(walk(list), { "D", "E" }, "the next walk sees E")
+	end,
+
+	["a suspended search defers compaction until its thread is cancelled"] = function()
+		local list = newList({ "A", "B", "C", "D" })
+		local thread = coroutine.create(function()
+			list:some(function()
+				coroutine.yield("searching")
+				return false
+			end)
+		end)
+		local ok, yielded = coroutine.resume(thread)
+		spec.eq(ok and yielded, "searching", "the predicate yielded on the search thread")
+		list:remove("A")
+		list:remove("B")
+		list:remove("C")
+		local m = meter(list)
+		spec.list(walk(list), { "D" }, "the suspended search preserves slots for resumption")
+		spec.eq(m.reads, 4, "no compaction while the search can resume")
+		coroutine.close(thread)
+		walk(list)
+		m.reads = 0
+		spec.list(walk(list), { "D" }, "the remaining member after cancellation")
+		spec.eq(m.reads, 1, "compacted after cancellation")
+	end,
+
 	["act-on 9: 1,000 removals outside a walk examine at most 4,000 slots"] = function()
 		local list = newList()
 		for i = 1, 1000 do

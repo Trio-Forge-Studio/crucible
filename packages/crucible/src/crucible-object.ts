@@ -1,5 +1,6 @@
 import { readClaim } from "./internal/construction-claim";
 import { FRAME_HOOK_NAMES, FrameHook, installObjectHooks } from "./internal/hooks";
+import type { Logger } from "./logging";
 
 export abstract class CrucibleObject {
 	static {
@@ -26,8 +27,11 @@ export abstract class CrucibleObject {
 
 	static readonly renderPriority?: number;
 
+	protected readonly log: Logger;
+
 	constructor() {
 		const state = readClaim() ?? error("CrucibleObject constructed outside Crucible");
+		this.log = state.record.log;
 		state.object = this;
 	}
 

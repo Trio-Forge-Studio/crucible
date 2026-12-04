@@ -42,7 +42,11 @@ local function forgedFirst(realm, id: string, onBuilt: () -> ())
 		onBuilt()
 		return object
 	end
-	realm.emit.defineClass(class, { kind = "subsystem", id = id, deps = {}, provides = {}, first = true }, true)
+	realm.emit.defineClass(
+		class,
+		{ kind = "subsystem", id = id, name = id, deps = {}, provides = {}, first = true },
+		true
+	)
 	return class
 end
 

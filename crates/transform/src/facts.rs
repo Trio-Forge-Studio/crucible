@@ -118,6 +118,7 @@ pub enum ClassKind {
 pub struct Class {
     pub kind: ClassKind,
     pub id: Option<Box<str>>,
+    pub name: Box<str>,
     /// The constructor's parameters in order.
     pub deps: Vec<Dependency>,
     /// Every base class and implemented interface below Crucible's own classes.

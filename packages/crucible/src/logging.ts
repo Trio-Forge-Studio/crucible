@@ -46,6 +46,7 @@ interface Registration {
 const registrations = new Map<LogSink, Registration>();
 let snapshot: readonly Registration[] = [];
 let minimum = LogLevel.Off;
+let defaultSubscription: SinkSubscription | undefined;
 let sequence = 0;
 let emitting = false;
 
@@ -97,6 +98,13 @@ function register(sink: LogSink, level: LogLevel): SinkSubscription {
 	return registration.subscription;
 }
 
+function getDefaultSink(): SinkSubscription {
+	return (defaultSubscription ??= register(
+		{ write: (record) => loggingPort().writeGame(record) },
+		loggingPort().isStudio() ? LogLevel.Debug : LogLevel.Info,
+	));
+}
+
 function normalize(input?: LogContext): LogProperties {
 	const context: Record<string, string | number | boolean> = {};
 	if (input !== undefined) {
@@ -140,7 +148,9 @@ function render(template: string, context: LogProperties): string {
 }
 
 function emit(source: string, level: Exclude<LogLevel, LogLevel.Off>, template: string, input?: LogContext) {
-	if (emitting || level < minimum) return;
+	if (emitting) return;
+	getDefaultSink();
+	if (level < minimum) return;
 	emitting = true;
 	const trace = level === LogLevel.Error ? debug.traceback("", 3) : undefined;
 	const [result, failure] = call(
@@ -173,37 +183,48 @@ function emit(source: string, level: Exclude<LogLevel, LogLevel.Off>, template: 
 	emitting = false;
 }
 
+/** @internal */
+export function createLogger(source: string): Logger {
+	return {
+		isEnabled(level) {
+			getDefaultSink();
+			return level >= minimum;
+		},
+		debug(template, context) {
+			emit(source, LogLevel.Debug, template, context);
+		},
+		info(template, context) {
+			emit(source, LogLevel.Info, template, context);
+		},
+		warn(template, context) {
+			emit(source, LogLevel.Warning, template, context);
+		},
+		error(template, context) {
+			emit(source, LogLevel.Error, template, context);
+		},
+	};
+}
+
 export class Logging {
 	private constructor() {}
 
-	static readonly defaultSink = register(
-		{ write: (record) => loggingPort().writeGame(record) },
-		loggingPort().isStudio() ? LogLevel.Debug : LogLevel.Info,
-	);
+	static readonly defaultSink: SinkSubscription = {
+		setMinimum(level) {
+			getDefaultSink().setMinimum(level);
+		},
+		disconnect() {
+			getDefaultSink().disconnect();
+		},
+	};
 
 	static getLogger(source: string): Logger {
 		assert(source.size() > 0 && source.size() <= 256 && source.find("%c")[0] === undefined, "Invalid logger name");
 		for (const segment of source.split(".")) assert(segment.size() > 0, "Invalid logger name segment");
-		return {
-			isEnabled(level) {
-				return level >= minimum;
-			},
-			debug(template, context) {
-				emit(source, LogLevel.Debug, template, context);
-			},
-			info(template, context) {
-				emit(source, LogLevel.Info, template, context);
-			},
-			warn(template, context) {
-				emit(source, LogLevel.Warning, template, context);
-			},
-			error(template, context) {
-				emit(source, LogLevel.Error, template, context);
-			},
-		};
+		return createLogger(source);
 	}
 
 	static addSink(sink: LogSink, minimum = LogLevel.Info): SinkSubscription {
+		getDefaultSink();
 		return register(sink, minimum);
 	}
 }
