@@ -4,6 +4,7 @@ mod data;
 mod declarations;
 mod facts;
 mod grants;
+mod hot;
 mod icons;
 mod lints;
 mod lower;
@@ -162,6 +163,7 @@ impl Extension for Crucible {
             return;
         }
         lints::Lints { cx: &mut *cx, charm: self.charm }.file(file);
+        hot::check(cx, file);
         if cx.metadata_invalid() {
             let (code, message) =
                 Code::Setup.render("Cannot read package metadata. Check the project's package.json files.");

@@ -10,6 +10,8 @@ use crate::Diagnostic;
 use crate::extension::{
     HelperModule, IndexInfo, Manifest, Signature, SignatureKind, SiteId, Symbol, SymbolFlags, Type,
 };
+use crate::facts::{Callee, Fact, Receiver};
+use crate::macros::Macro;
 use crate::tree::{File, Node};
 
 /// What an extension reads and reports about the whole program.
@@ -266,6 +268,31 @@ impl DerefMut for ExtractCx<'_> {
 }
 
 impl ExtractCx<'_> {
+    fn fact(&self, n: Node) -> Option<&Fact> {
+        self.program.x.facts.files[self.file as usize].get(n.span())
+    }
+
+    /// Whether a checked `+` or `+=` uses Luau string concatenation.
+    pub fn is_string_concatenation(&self, binary: Node) -> bool {
+        [binary.left(), binary.right()]
+            .into_iter()
+            .any(|operand| self.fact(operand).and_then(|fact| fact.receiver) == Some(Receiver::String))
+    }
+
+    /// The array method at a call that the compiler lowers to a fresh table for its result or intermediate values.
+    pub fn allocating_array_method(&self, call: Node) -> Option<&'static str> {
+        let Callee::Macro(method) = self.fact(call.expression())?.callee? else { return None };
+        matches!(
+            method,
+            Macro::ReadonlyArrayMap
+                | Macro::ReadonlyArrayFilter
+                | Macro::ReadonlyArrayMapFiltered
+                | Macro::ReadonlyArrayFilterUndefined
+                | Macro::ReadonlyArrayJoin
+        )
+        .then_some(method.name())
+    }
+
     /// The id of a node of the file being extracted.
     pub fn site(&self, n: Node) -> SiteId {
         SiteId { file: self.file, span: n.span() }
