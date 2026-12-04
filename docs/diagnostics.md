@@ -334,7 +334,8 @@ These reasons apply to every declaration:
 - `a field of type undefined carries no information; remove it`
 - `recursive payload type`
 - `nonfinite literal`
-- `conflicting widths`, `only numeric width intersections are supported`, and `only a Crucible width brand may intersect number; this brand is foreign`, for number intersections other than one of Crucible's width types
+- `conflicting widths` and `only a Crucible width brand may intersect number; this brand is foreign`, for number intersections other than one of Crucible's width types
+- `only plain object intersections and numeric width brands are supported`, for other intersections
 - `Roblox datatype not supported in v1`, for a Roblox datatype other than `Vector3`, `Color3`, `CFrame` and Instance classes
 - `collection elements and map values cannot admit undefined`, for an array, set or map element that admits `undefined`. A map value in a replicated value, a store, a profile message or a config may admit it.
 - `tuples must be fixed length with no optional or rest elements`
