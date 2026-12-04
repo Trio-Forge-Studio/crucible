@@ -6,6 +6,7 @@ export { replicated, replicatedPerPlayer } from "./replicated";
 export { dataStore, profileStore, profileMessage } from "./data";
 
 import type { All } from "../all";
+import type { Attribute } from "../attribute";
 import type { CrucibleObject } from "../crucible-object";
 import { define, resolveOne, setFor, type TypeId } from "../internal/registry";
 import type { Abi, Arguments, ParametersOf } from "./abi";
@@ -85,9 +86,9 @@ export interface EmittedAttribute {
 	readonly check: Check;
 	readonly required: boolean;
 }
-export function attribute<T>(object: object, field: string, fallback?: T): T {
+export function attribute<T>(object: object, field: string, fallback?: T): Attribute<T> {
 	const claim = readClaim();
 	if (claim === undefined || claim.object !== object) error("attribute read outside construction claim");
-	const value = claim.attributes?.[field];
-	return (value === undefined ? fallback : value) as T;
+	const atom = claim.attributes?.[field] ?? error(`no attribute registered for field ${field}`);
+	return () => (atom() ?? fallback) as T;
 }

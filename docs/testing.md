@@ -43,7 +43,7 @@ member:onEnable()
 member:onDestroy()
 ```
 
-Each `attribute()` field reads the instance through `GetAttribute` and applies the same rule as binding. A missing optional attribute takes its fallback. A missing required attribute, or one of the wrong type, throws `<id>: attribute <name> is invalid (<type>)`. A behaviour with no `attribute()` fields never reads the instance. `behaviour` throws for a Subsystem class.
+`behaviour` reads each declared attribute through `GetAttribute` when it builds the object. Call the field as a getter to read the value. A missing optional attribute takes its fallback. A missing required attribute, or one of the wrong type, throws `<id>: attribute <name> is invalid (<type>)`. A behaviour with no `attribute()` fields never reads the instance. `behaviour` throws for a Subsystem class.
 
 ## Call hooks as methods
 

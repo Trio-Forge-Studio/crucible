@@ -74,7 +74,7 @@ export function hasEnded(s: LifeState): boolean {
 }
 
 /** @internal A new generation, before its constructor runs. `admit` gives it a batch. */
-export function track(record: LifeRecord, instance?: Instance, attributes?: Record<string, unknown>): ObjectState {
+export function track(record: LifeRecord, instance?: Instance, attributes?: ObjectState["attributes"]): ObjectState {
 	return {
 		work: Work.Object,
 		phase: Phase.Unconstructed,

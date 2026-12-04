@@ -125,7 +125,7 @@ test("rule 5: invalid valid same invalid resets the warning condition", function
 		w.engine.setAttribute(i, "Speed", value)
 		w.engine.flush()
 	end
-	spec.eq(A:get(i).speed, 5, "last valid")
+	spec.eq(A:get(i).speed(), 5, "last valid")
 	spec.eq(w.engine.logged("keeping the last valid value"), 2, "same invalid warns after valid")
 end)
 
@@ -318,19 +318,68 @@ test(
 		local i = w.tagged("I", "A", { Speed = 90 })
 		w.boot()
 		local a = A:get(i)
-		spec.eq(a.speed, 90, "initializer claim")
+		spec.eq(a.speed(), 90, "initializer claim")
 		for _, value in { "bad", "worse", true } do
 			w.engine.setAttribute(i, "Speed", value)
 			w.engine.flush()
 		end
-		spec.eq(a.speed, 90, "last valid")
+		spec.eq(a.speed(), 90, "last valid")
 		spec.eq(w.engine.logged("keeping the last valid value"), 2, "changed type warns")
 		w.engine.setAttribute(i, "Speed", 45)
 		w.engine.flush()
-		spec.eq(a.speed, 45, "field updated")
+		spec.eq(a.speed(), 45, "getter updated")
+		w.engine.setAttribute(i, "Speed", nil)
+		w.engine.flush()
+		spec.eq(a.speed(), 45, "missing required attribute keeps the last value")
+		spec.eq(w.engine.logged("keeping the last valid value"), 3, "missing required attribute warns")
 		spec.eq(A:get(i), a, "never unbound")
 	end
 )
+
+test("attribute getters track changes and restore the fallback on removal", function()
+	local w = World()
+	local api = w.graph.module("")
+	local charm = w.graph.package("@rbxts/charm/src")
+	local values, changes = {}, {}
+	local A = w.define("A", {
+		awake = function(self)
+			local doubled = charm.computed(function()
+				return self.speed() * 2
+			end)
+			api.effect(function()
+				table.insert(values, doubled())
+			end)
+			api.watch(self.speed, function(speed, previous)
+				table.insert(changes, `{previous}>{speed}`)
+			end)
+		end,
+	}, {
+		attributes = { speed = numeric(false) },
+		init = function(self)
+			self.speed = w.emit.attribute(self, "speed", 30)
+			self.initialSpeed = self.speed()
+		end,
+	})
+	local i = w.tagged("I", "A", { Speed = 90 })
+	w.boot()
+	local a = A:get(i)
+	spec.eq(a.initialSpeed, 90, "constructor reads the admitted value")
+	spec.list(values, { 180 }, "effect reads the computed value")
+
+	w.engine.setAttribute(i, "Speed", 45)
+	w.engine.flush()
+	w.engine.setAttribute(i, "Speed", "fast")
+	w.engine.flush()
+	spec.eq(a.speed(), 45, "invalid write keeps the last valid value")
+	spec.list(values, { 180, 90 }, "effect runs for the valid write")
+	spec.list(changes, { "90>45" }, "watch runs for the valid write")
+
+	w.engine.setAttribute(i, "Speed", nil)
+	w.engine.flush()
+	spec.eq(a.speed(), 30, "removal restores the fallback")
+	spec.list(values, { 180, 90, 60 }, "effect tracks removal")
+	spec.list(changes, { "90>45", "45>30" }, "watch tracks removal")
+end)
 
 test("act-on 3 A3 B3: admission installs watchers before awake writes ahead of deferred tag delivery", function()
 	local w = World()
@@ -349,7 +398,7 @@ test("act-on 3 A3 B3: admission installs watchers before awake writes ahead of d
 	local a = A:get(i)
 	spec.eq(#i.attributeChanged.Speed.list, 1, "admission owns watch before tag delivery")
 	w.engine.flush()
-	spec.eq(a.speed, 2, "awake write delivered")
+	spec.eq(a.speed(), 2, "awake write delivered")
 	spec.eq(A:get(i), a, "same generation")
 end)
 
@@ -368,7 +417,7 @@ test("act-on 3 B3: reconnect rereads attributes after disconnected pending callb
 	w.engine.addTag(i, "A")
 	w.engine.setAttribute(i, "Speed", 2)
 	w.engine.flush()
-	spec.eq(A:get(i).speed, 2, "reconnected snapshot")
+	spec.eq(A:get(i).speed(), 2, "reconnected snapshot")
 end)
 
 test("act-on 6 B6: yielding constructor clears its claim and other threads cannot steal it", function()
@@ -556,7 +605,7 @@ test("act-on 3: reconnect snapshots fields even when no attribute callback survi
 	w.engine.setAttribute(i, "Speed", 2)
 	w.binding.watch(w.registry.records())
 	w.life.drain()
-	spec.eq(a.speed, 2, "reconnect snapshot")
+	spec.eq(a.speed(), 2, "reconnect snapshot")
 	spec.eq(A:get(i), a, "same binding")
 end)
 
@@ -622,7 +671,7 @@ test("public binding declarations compile; all reserved names reject; compiled u
 	local i = w.tagged("I", "Locker", { Speed = 12 })
 	w.boot()
 	local object = exports.LockerZone:get(i)
-	spec.eq(object.speed, 12, "compiled field initializer")
+	spec.eq(object.speed(), 12, "compiled field initializer")
 	spec.eq(object.seen, 12, "later field initializer sees admitted value")
 end)
 test("act-on 6: caller clears the constructing worker after success throw and yield", function()

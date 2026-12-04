@@ -44,7 +44,7 @@ try {
 import { attribute } from "@trioforge/crucible";
 export abstract class TriggerZone<Tag extends string> extends CrucibleBehaviour<Tag, Model> {
 	readonly speed = attribute<number>(30);
-	readonly seen = this.speed;
+	readonly seen = this.speed();
 	protected override update(_dt: number): void {}
 }
 export class LockerZone extends TriggerZone<"Locker"> {}
