@@ -173,6 +173,7 @@ fn diagnostic_probes_and_clean_controls_use_exact_source_lines() {
         ("CRU006", "boot({load: [\"outside/**/*.ts\"]});"),
         ("CRU006", "boot({load: [\"src/server/*Store.ts\"]});"),
         ("CRU007", "export class Bad extends CrucibleBehaviour<\"Bad\"> { field = attribute<never>({} as never); }"),
+        ("CRU007", "export class Bad extends CrucibleBehaviour<\"Bad\"> { field: unknown = attribute(1); }"),
         ("CRU015", "const bad = attribute(1);"),
     ];
     for (i, (_, text)) in probes.iter().enumerate() {
@@ -1141,8 +1142,10 @@ fn constructor_collections_share_generic_validation() {
 fn attribute_reads_keep_their_types_and_checks_use_dot_calls() {
     let game = Game::new();
     game.write("src/server/attribute-types.ts", "export type Tint = Color3;");
-    game.write("src/server/main.hot.ts", "import { attribute, CrucibleBehaviour } from \"@trioforge/crucible\";\nimport type { Tint } from \"./attribute-types\";\nexport class Van extends CrucibleBehaviour<\"Van\", Model> {\n readonly fleetId = attribute<string>();\n readonly maxSpeed = attribute(30);\n readonly label = attribute<string | undefined>(undefined);\n readonly tint: Tint = attribute(new Color3());\n readonly accent = attribute<Tint>(new Color3());\n readonly offset = attribute(new Vector3());\n readonly mode = attribute<\"walk\" | \"drive\">(\"walk\");\n protected override fixedUpdate(step: number) {\n  const root = this.instance.PrimaryPart;\n  if (root === undefined) return;\n  const velocity = root.AssemblyLinearVelocity;\n  if (velocity.Magnitude > this.maxSpeed) root.AssemblyLinearVelocity = velocity.Unit.mul(this.maxSpeed);\n  print(this.fleetId, this.fleetId.size(), this.fleetId.sub(1, 2), this.label ?? \"none\", this.tint.R, this.accent.R, this.offset.Magnitude, step);\n }\n}");
+    game.write("src/server/main.hot.ts", "import { attribute, CrucibleBehaviour, type Attribute } from \"@trioforge/crucible\";\nimport type { Tint } from \"./attribute-types\";\nexport class Van extends CrucibleBehaviour<\"Van\", Model> {\n readonly fleetId = attribute<string>();\n readonly maxSpeed = attribute(30);\n readonly label = attribute<string | undefined>(undefined);\n readonly tint: Attribute<Tint> = attribute(new Color3());\n readonly accent = attribute<Tint>(new Color3());\n readonly offset = attribute(new Vector3());\n readonly mode = attribute<\"walk\" | \"drive\">(\"walk\");\n protected override fixedUpdate(step: number) {\n  const root = this.instance.PrimaryPart;\n  if (root === undefined) return;\n  const velocity = root.AssemblyLinearVelocity;\n  if (velocity.Magnitude > this.maxSpeed()) root.AssemblyLinearVelocity = velocity.Unit.mul(this.maxSpeed());\n  print(this.fleetId(), this.fleetId().size(), this.fleetId().sub(1, 2), this.label() ?? \"none\", this.tint().R, this.accent().R, this.offset().Magnitude, step);\n }\n}");
     let luau = game.luau("server/main.hot.luau");
+    has(&luau, "self.maxSpeed()");
+    has(&luau, "self.fleetId()");
     for part in ["__crucible.t.optional(", "__crucible.t.literal(", "__crucible.t.union("] {
         has(&luau, part);
     }

@@ -1,4 +1,4 @@
-import { Subsystem, CrucibleBehaviour, attribute, inject, type All } from "@trioforge/crucible";
+import { Subsystem, CrucibleBehaviour, attribute, inject, type All, type Attribute } from "@trioforge/crucible";
 import { boot } from "@trioforge/crucible/server";
 
 export interface Parent {
@@ -27,7 +27,7 @@ export abstract class Openable<Tag extends string> extends CrucibleBehaviour<Tag
 	}
 }
 export class Door extends Openable<"Door"> {
-	readonly maxSpeed = attribute(30);
+	readonly maxSpeed: Attribute<number> = attribute(30);
 	readonly label = attribute<string | undefined>(undefined);
 	readonly mode = attribute<"walk" | "drive">("walk");
 	readonly negative = attribute<-2>(-2);

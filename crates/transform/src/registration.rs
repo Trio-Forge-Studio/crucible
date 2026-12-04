@@ -414,6 +414,18 @@ impl Walk<'_, '_> {
         self.type_id(t, at).map_or(Dependency::Invalid, Dependency::One)
     }
 
+    fn attribute_field_check(&mut self, t: Type, at: Node) -> Check {
+        let signatures = self.cx.signatures_of_type(t, SignatureKind::Call);
+        if let [signature] = signatures.as_slice()
+            && signature.parameters().is_empty()
+        {
+            let value = self.cx.return_type(*signature);
+            return self.attribute_check(value, at);
+        }
+        self.report(at, Code::Rule(7), "Attribute fields must be zero-argument getters.");
+        Check::Invalid
+    }
+
     fn attribute_check(&mut self, t: Type, at: Node) -> Check {
         self.global_type(t, at, &mut HashSet::new());
         let flags = t.flags();
@@ -460,7 +472,7 @@ impl Walk<'_, '_> {
         self.report(
             at,
             Code::Rule(7),
-            "Attribute fields support string, number, boolean, Vector3, Color3 and literal unions.",
+            "Attribute getters support string, number, boolean, Vector3, Color3 and literal unions.",
         );
         Check::Invalid
     }
@@ -594,7 +606,7 @@ impl Walk<'_, '_> {
                     continue;
                 }
                 let t = self.cx.type_of_symbol(property);
-                let check = self.attribute_check(t, declaration);
+                let check = self.attribute_field_check(t, declaration);
                 class.attributes.push(Attribute {
                     field: property.name().into(),
                     check,
@@ -829,6 +841,6 @@ impl Walk<'_, '_> {
             self.global_references(Some(argument), field, &mut seen);
         }
         let t = self.cx.type_at(field);
-        self.attribute_check(t, field);
+        self.attribute_field_check(t, field);
     }
 }

@@ -1,3 +1,4 @@
+import { atom } from "@rbxts/charm";
 import type { CrucibleBehaviour } from "../crucible-behaviour";
 import { clearClaim, setClaim } from "../internal/construction-claim";
 import { track } from "../internal/lifecycle";
@@ -66,14 +67,14 @@ export function behaviour<T extends CrucibleBehaviour<string>, A extends unknown
 ): T {
 	const record = recordFor(klass);
 	if (record.kind !== Kind.Behaviour) error(`${record.id} is a Subsystem; build it with subsystem()`, 0);
-	let attributes: Record<string, unknown> | undefined;
+	let attributes: ObjectState["attributes"];
 	if (record.attributes !== undefined) {
 		attributes = {};
 		for (const [field, descriptor] of record.attributes) {
 			const value = instance.GetAttribute(descriptor.name);
 			if (!(value === undefined ? !descriptor.required : descriptor.check(value)))
 				error(`${record.id}: attribute ${descriptor.name} is invalid (${typeOf(value)})`, 0);
-			attributes[field] = value;
+			attributes[field] = atom<unknown>(value);
 		}
 	}
 	return construct(klass, track(record, instance, attributes), args);

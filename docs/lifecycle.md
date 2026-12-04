@@ -53,11 +53,11 @@ export class Spinner extends CrucibleBehaviour<"Spinner", BasePart> {
 	private readonly label = attribute<string>();
 
 	protected override onEnable() {
-		print(`${this.label} spins at ${this.speed}`);
+		print(`${this.label()} spins at ${this.speed()}`);
 	}
 
 	protected override update(dt: number) {
-		this.instance.CFrame = this.instance.CFrame.mul(CFrame.Angles(0, math.rad(this.speed * dt), 0));
+		this.instance.CFrame = this.instance.CFrame.mul(CFrame.Angles(0, math.rad(this.speed() * dt), 0));
 	}
 }
 ```
@@ -68,9 +68,11 @@ An instance of the wrong class is never bound, and Crucible warns once.
 
 ### Attributes
 
-`attribute()` reads an instance attribute into a field. The attribute's name is the field name with its first letter in upper case, so `speed` reads `Speed`. `attribute(90)` is optional and takes `90` when the attribute is missing as the behaviour is built. `attribute<string>()` is required. A field can be `string`, `number`, `boolean`, `Vector3`, `Color3`, a literal, or a union of them.
+`attribute()` creates a read-only getter for an instance attribute. Call the field to read it, as in `this.speed()`. The attribute's name is the field name with its first letter in upper case, so `speed` reads `Speed`. `attribute(90)` reads `90` whenever the optional attribute is missing. `attribute<string>()` requires the attribute. A getter can return a `string`, `number`, `boolean`, `Vector3`, `Color3`, a literal, or a union of them.
 
-A required attribute that is missing, or any attribute of the wrong type, keeps the instance unbound and logs a warning. Fixing the attribute binds it. When a bound behaviour's attribute changes, the field takes the new value. A write of the wrong type keeps the last valid value and warns. Removing a required attribute counts as a write of the wrong type. Removing an optional attribute sets the field to `undefined`, not to its fallback, so read an optional field with `??` when the attribute can be removed at run time.
+A missing required attribute or a value of the wrong type keeps the instance unbound and logs a warning. Fixing the attribute binds the instance. After binding, an invalid write or removal of a required attribute keeps the last valid value and logs a warning. Removing an optional attribute restores its fallback.
+
+Attribute getters track changes in Charm. Pass a getter to `watch(this.speed, onChange)` to run an owned callback when the value changes.
 
 ### Find, enable and remove a behaviour
 

@@ -18,7 +18,7 @@ Several rules depend on the file's side. The side is the nearest folder named `s
 | CRU004 | Imports use only the public Crucible entries. |
 | CRU005 | `inject` names a class, an interface or `All` outside registered classes. |
 | CRU006 | `boot` gets literal `load` globs inside the Rojo mapping. |
-| CRU007 | An `attribute()` field has a type a Roblox attribute can hold. |
+| CRU007 | An `attribute()` field is a getter that returns a Roblox attribute value. |
 | CRU008 | A behaviour's instance type is an Instance class or a union of them. |
 | CRU009 | A method name must not look like a lifecycle hook. |
 | CRU010 | A type Crucible reads comes from a module, not a global declaration. |
@@ -132,7 +132,7 @@ CRU006: load glob matches no module.
 CRU007: Attribute fields support string, number, boolean, Vector3, Color3 and literal unions.
 ```
 
-A field initialized with `attribute()` has a type that a Roblox attribute cannot hold, such as an Instance, a `CFrame`, an array or an object. The field type can be `string`, `number`, `boolean`, `Vector3`, `Color3`, a string, number or boolean literal, or a union of them, and the union may include `undefined`. To fix it, store an id or a name in the attribute and resolve it in code.
+A field initialized with `attribute()` must be a zero-argument getter. Its return type can be `string`, `number`, `boolean`, `Vector3`, `Color3`, a string, number or boolean literal, or a union of them. The union may include `undefined`. To fix it, store an id or a name in the attribute and resolve it in code.
 
 ## CRU008
 
