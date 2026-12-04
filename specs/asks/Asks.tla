@@ -34,7 +34,7 @@ VARIABLES
     handler,  \* handler[n]: "none", "running", "overrun" past its lifetime, or "done"
     answered, \* answered[n]: the server sent ask n's reply (the entry is settled)
     counted,  \* the server peer's count of handlers toward MaxActive
-    live,     \* the receiving claim is live: its Subsystem has not retired
+    claim,    \* the receiving claim: "regular", "limited", or "retired"
     last,     \* the highest request nonce the server accepted
     asked,    \* the asks made so far
     replies,  \* ghost: replies[n] counts the replies the server sent to ask n
@@ -43,8 +43,9 @@ VARIABLES
     refills   \* ghost: the requests time has added back to the bucket
 
 rate == <<tokens, admitted, refills>>
-vars == <<cpeer, pending, result, resumed, queue, c2s, s2c, speer, handler, answered, counted, live, last, asked,
+vars == <<cpeer, pending, result, resumed, queue, c2s, s2c, speer, handler, answered, counted, claim, last, asked,
           replies, rate>>
+live == claim # "retired"
 
 Waiting == {n \in Nonces : pending[n] = "waiting"}
 Range(s) == {s[i] : i \in 1..Len(s)}
@@ -96,7 +97,7 @@ Ask ==
           /\ pending' = [m \in Nonces |-> IF pending[m] = "waiting" \/ m = n THEN "settled" ELSE pending[m]]
           /\ result' = [m \in Nonces |-> IF pending[m] = "waiting" \/ m = n THEN "disconnected" ELSE result[m]]
           /\ resumed' = [m \in Nonces |-> IF pending[m] = "waiting" \/ m = n THEN resumed[m] + 1 ELSE resumed[m]]
-    /\ UNCHANGED <<s2c, speer, handler, answered, counted, live, last, replies>>
+    /\ UNCHANGED <<s2c, speer, handler, answered, counted, claim, last, replies>>
     /\ UNCHANGED rate
 
 \* The client's commit sends READY and then its queue.
@@ -105,7 +106,7 @@ Commit ==
     /\ cpeer' = "ready"
     /\ c2s' = (c2s \o <<ReadyPacket>>) \o [i \in 1..Len(queue) |-> Request(queue[i])]
     /\ queue' = <<>>
-    /\ UNCHANGED <<pending, result, resumed, s2c, speer, handler, answered, counted, live, last, asked, replies>>
+    /\ UNCHANGED <<pending, result, resumed, s2c, speer, handler, answered, counted, claim, last, asked, replies>>
     /\ UNCHANGED rate
 
 \* The ask's timer: a queued packet leaves the queue, and the ask times out.
@@ -113,7 +114,7 @@ Expire(n) ==
     /\ pending[n] = "waiting"
     /\ queue' = Remove(queue, n)
     /\ Settle(n, "timeout")
-    /\ UNCHANGED <<cpeer, c2s, s2c, speer, handler, answered, counted, live, last, asked, replies>>
+    /\ UNCHANGED <<cpeer, c2s, s2c, speer, handler, answered, counted, claim, last, asked, replies>>
     /\ UNCHANGED rate
 
 \* The client closes, or fails the session on a malformed packet.
@@ -121,7 +122,7 @@ CloseClient ==
     /\ cpeer # "ended"
     /\ EndClient
     /\ c2s' = Append(c2s, FailPacket)
-    /\ UNCHANGED <<s2c, speer, handler, answered, counted, live, last, asked, replies>>
+    /\ UNCHANGED <<s2c, speer, handler, answered, counted, claim, last, asked, replies>>
     /\ UNCHANGED rate
 
 \* A reply settles its ask if it still waits. A late or unknown one changes nothing.
@@ -133,12 +134,18 @@ ClientReceive ==
        ELSE IF p.type = "fail" THEN EndClient
        ELSE IF pending[p.n] = "waiting" THEN Settle(p.n, p.r) /\ UNCHANGED <<cpeer, queue>>
        ELSE UNCHANGED <<cpeer, pending, result, resumed, queue>>
-    /\ UNCHANGED <<c2s, speer, handler, answered, counted, live, last, asked, replies>>
+    /\ UNCHANGED <<c2s, speer, handler, answered, counted, claim, last, asked, replies>>
     /\ UNCHANGED rate
 
 Send(n, r) ==
     /\ s2c' = Append(s2c, Reply(n, r))
     /\ replies' = [replies EXCEPT ![n] = @ + 1]
+
+Start(n) ==
+    /\ counted < MaxActive
+    /\ handler' = [handler EXCEPT ![n] = "running"]
+    /\ counted' = counted + 1
+    /\ UNCHANGED <<s2c, replies>>
 
 \* The server reads one packet. A request is refused at once when it cannot run, and starts its handler otherwise.
 ServerReceive ==
@@ -154,10 +161,16 @@ ServerReceive ==
           /\ UNCHANGED <<s2c, handler, counted, last, replies, rate>>
        ELSE IF speer # "ready" \/ p.n <= last THEN UNCHANGED <<speer, s2c, handler, counted, last, replies, rate>>
        ELSE IF tokens = 0 THEN
-          \* Over its rate: refused before it decodes, and it starts nothing.
+          \* Over its rate: only the limited handler can start, without decoding or spending a token.
           /\ last' = p.n
-          /\ Send(p.n, "limited")
-          /\ UNCHANGED <<speer, handler, counted, rate>>
+          /\ IF claim # "limited" THEN
+                /\ Send(p.n, "limited")
+                /\ UNCHANGED <<handler, counted>>
+             ELSE IF counted >= MaxActive THEN
+                /\ Send(p.n, "overloaded")
+                /\ UNCHANGED <<handler, counted>>
+             ELSE Start(p.n)
+          /\ UNCHANGED <<speer, rate>>
        ELSE
           /\ last' = p.n
           /\ tokens' = tokens - 1
@@ -173,12 +186,9 @@ ServerReceive ==
                 /\ Send(p.n, "overloaded")
                 /\ UNCHANGED <<handler, counted>>
              \/ /\ live
-                /\ counted < MaxActive
-                /\ handler' = [handler EXCEPT ![p.n] = "running"]
-                /\ counted' = counted + 1
-                /\ UNCHANGED <<s2c, replies>>
+                /\ Start(p.n)
           /\ UNCHANGED speer
-    /\ UNCHANGED <<cpeer, pending, result, resumed, queue, answered, live, asked>>
+    /\ UNCHANGED <<cpeer, pending, result, resumed, queue, answered, claim, asked>>
 
 \* The handler returns or throws. It replies unless the entry is settled or the peer ended.
 Finish(n) ==
@@ -189,7 +199,7 @@ Finish(n) ==
        THEN /\ answered' = [answered EXCEPT ![n] = TRUE]
             /\ \E r \in {"ok", "handler-error"} : Send(n, r)
        ELSE UNCHANGED <<answered, s2c, replies>>
-    /\ UNCHANGED <<cpeer, pending, result, resumed, queue, c2s, speer, live, last, asked>>
+    /\ UNCHANGED <<cpeer, pending, result, resumed, queue, c2s, speer, claim, last, asked>>
     /\ UNCHANGED rate
 
 \* HANDLER_LIFETIME_SECONDS passed: the handler stops counting and runs on.
@@ -197,7 +207,7 @@ Overrun(n) ==
     /\ handler[n] = "running"
     /\ handler' = [handler EXCEPT ![n] = "overrun"]
     /\ counted' = counted - 1
-    /\ UNCHANGED <<cpeer, pending, result, resumed, queue, c2s, s2c, speer, answered, live, last, asked, replies>>
+    /\ UNCHANGED <<cpeer, pending, result, resumed, queue, c2s, s2c, speer, answered, claim, last, asked, replies>>
     /\ UNCHANGED rate
 
 \* The receiving Subsystem retires: each request it still runs is answered "unavailable" now.
@@ -206,7 +216,7 @@ Retire ==
                 ELSE {n \in Nonces : handler[n] \in {"running", "overrun"} /\ ~answered[n]}
         order == CHOOSE f \in [1..Cardinality(open) -> open] : \A i, j \in DOMAIN f : i < j => f[i] < f[j]
     IN /\ live
-       /\ live' = FALSE
+       /\ claim' = "retired"
        /\ answered' = [n \in Nonces |-> answered[n] \/ n \in open]
        /\ s2c' = s2c \o [i \in 1..Cardinality(open) |-> Reply(order[i], "unavailable")]
        /\ replies' = [n \in Nonces |-> IF n \in open THEN replies[n] + 1 ELSE replies[n]]
@@ -218,7 +228,7 @@ Refill ==
     /\ tokens < Burst
     /\ tokens' = tokens + 1
     /\ refills' = refills + 1
-    /\ UNCHANGED <<cpeer, pending, result, resumed, queue, c2s, s2c, speer, handler, answered, counted, live, last, asked,
+    /\ UNCHANGED <<cpeer, pending, result, resumed, queue, c2s, s2c, speer, handler, answered, counted, claim, last, asked,
                    replies, admitted>>
 
 \* The player leaves, or the server fails the peer and tells the client.
@@ -227,7 +237,7 @@ EndServer ==
     /\ speer' = "ended"
     /\ \/ s2c' = s2c
        \/ s2c' = Append(s2c, FailPacket)
-    /\ UNCHANGED <<cpeer, pending, result, resumed, queue, c2s, handler, answered, counted, live, last, asked, replies>>
+    /\ UNCHANGED <<cpeer, pending, result, resumed, queue, c2s, handler, answered, counted, claim, last, asked, replies>>
     /\ UNCHANGED rate
 
 Init ==
@@ -242,7 +252,7 @@ Init ==
     /\ handler = [n \in Nonces |-> "none"]
     /\ answered = [n \in Nonces |-> FALSE]
     /\ counted = 0
-    /\ live = TRUE
+    /\ claim \in {"regular", "limited"}
     /\ last = 0
     /\ asked = 0
     /\ replies = [n \in Nonces |-> 0]

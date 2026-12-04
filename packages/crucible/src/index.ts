@@ -27,6 +27,7 @@ export type {
 	Receiver,
 	ReceiveTarget,
 	ReceiveCallback,
+	ReceiveOptions,
 	AskResult,
 	AskFailure,
 	AskOptions,

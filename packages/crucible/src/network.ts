@@ -63,6 +63,11 @@ export type ReceiveCallback<T extends ReceiveTarget> =
 				? (...payload: PayloadArgs<P>) => void
 				: (player: Player) => (() => void) | void;
 
+export type ReceiveOptions<T extends ReceiveTarget> =
+	T extends AskServer<infer _Request, infer Response>
+		? { readonly limited?: (this: void, player: Player) => Response }
+		: never;
+
 const UNTRANSFORMED = "Crucible networking was not compiled by the Crucible compiler; use crucible build";
 
 export function toServer<P>(_name: string, _options?: ToServerOptions): ToServer<P> {
@@ -77,6 +82,10 @@ export function askServer<Request, Response>(_name: string, _options?: AskOption
 	error(UNTRANSFORMED);
 }
 
-export function receive<T extends ReceiveTarget>(_target: T, _callback: ReceiveCallback<T>): Receiver {
+export function receive<T extends ReceiveTarget>(
+	_target: T,
+	_callback: ReceiveCallback<T>,
+	_options?: ReceiveOptions<T>,
+): Receiver {
 	error(UNTRANSFORMED);
 }

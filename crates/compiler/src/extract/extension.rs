@@ -244,6 +244,11 @@ impl ProgramCx<'_> {
     pub fn return_type(&mut self, signature: Signature) -> Type {
         Type(self.x.checker.get_return_type_of_signature_exported(signature.0))
     }
+
+    /// Whether this signature takes a Luau self argument, when its declaration determines the calling convention.
+    pub fn signature_is_method(&mut self, signature: Signature) -> Option<bool> {
+        self.x.signature_is_method(signature.0)
+    }
 }
 
 /// What an extension reads and reports about one source file. It answers every program query too.

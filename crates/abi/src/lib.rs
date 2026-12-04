@@ -13,7 +13,8 @@ pub use declaration::declaration;
 /// passes `toServer` and `askServer` a per-player rate and burst, which an older runtime would ignore. Version 4 passes
 /// the declared class name to `defineClass` for the class logger. Version 5 returns a reactive getter from `attribute`.
 /// Version 6 adds the `resolveField` function and the `fieldStart` registration field for injected fields.
-pub const VERSION: u32 = 6;
+/// Version 7 passes an optional rate-limited handler to `receive`.
+pub const VERSION: u32 = 7;
 
 /// The field of the runtime's `package.json` that records the ABI version the runtime implements.
 pub const MANIFEST_FIELD: &str = "crucibleAbi";
@@ -100,6 +101,7 @@ pub const RECEIVE: Function = Function {
         required("field", STRING),
         required("target", PASSED),
         required("callback", PASSED),
+        optional("options", PASSED),
     ],
 };
 

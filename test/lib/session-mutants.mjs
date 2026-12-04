@@ -184,8 +184,8 @@ const rules = [
 		[
 			"guard K9",
 			EN,
-			"export function receive<T extends ReceiveTarget>(\n\towner: object,\n\tfield: string,\n\ttarget: T,\n\tcallback: ReceiveCallback<T>,\n): Receiver {",
-			"export function receive(owner: object, field: string, target: unknown, callback: Callback): Receiver {",
+			"export function receive<T extends ReceiveTarget>(\n\towner: object,\n\tfield: string,\n\ttarget: T,\n\tcallback: ReceiveCallback<T>,\n\toptions?: ReceiveOptions<T>,\n): Receiver {",
+			"export function receive(owner: object, field: string, target: unknown, callback: Callback, options?: unknown): Receiver {",
 			["network-api"],
 		],
 		["swap", "the target and its callback differ in type"],
@@ -241,8 +241,8 @@ const rules = [
 		[
 			"guard",
 			SS,
-			"return this.start(peer, receiver, [player, value]);",
-			"return this.start(peer, receiver, [value, value]);",
+			"return this.start(peer, receiver, receiver.callback, [player, value]);",
+			"return this.start(peer, receiver, receiver.callback, [value, value]);",
 		],
 		["swap", "the engine sender and the payload differ in type"],
 		["pair", "the sender is read once from the engine"],
@@ -398,8 +398,8 @@ const rules = [
 		[
 			"pair",
 			SS,
-			"\t\tif (receiver === undefined) return refuse(ErrorReason.Unavailable);\n\t\tif (peer.counted >= L.MAX_ACTIVE_HANDLERS) return refuse(ErrorReason.Overloaded);\n\t\tthis.start(peer, receiver, [player, value], { definition, nonce });",
-			"\t\tif (peer.counted >= L.MAX_ACTIVE_HANDLERS) return refuse(ErrorReason.Overloaded);\n\t\tthis.start(peer, receiver!, [player, value], { definition, nonce });",
+			"\t\tif (receiver === undefined) return refuse(ErrorReason.Unavailable);\n\t\tif (peer.counted >= L.MAX_ACTIVE_HANDLERS) return refuse(ErrorReason.Overloaded);\n\t\tthis.start(peer, receiver, receiver.callback, [player, value], { definition, nonce });",
+			"\t\tif (peer.counted >= L.MAX_ACTIVE_HANDLERS) return refuse(ErrorReason.Overloaded);\n\t\tthis.start(peer, receiver!, receiver!.callback, [player, value], { definition, nonce });",
 		],
 	],
 	[
@@ -560,8 +560,8 @@ const rules = [
 		[
 			"guard",
 			SS,
-			"\t\t\tif (receiver === undefined) return this.unreceived(definition);\n\t\t\tif (peer.counted >= L.MAX_ACTIVE_HANDLERS) return this.fail(peer, FailReason.Overloaded);\n\t\t\treturn this.start(peer, receiver, [player, value]);",
-			"\t\t\tif (peer.counted >= L.MAX_ACTIVE_HANDLERS) return this.fail(peer, FailReason.Overloaded);\n\t\t\treturn this.start(peer, receiver!, [player, value]);",
+			"\t\t\tif (receiver === undefined) return this.unreceived(definition);\n\t\t\tif (peer.counted >= L.MAX_ACTIVE_HANDLERS) return this.fail(peer, FailReason.Overloaded);\n\t\t\treturn this.start(peer, receiver, receiver.callback, [player, value]);",
+			"\t\t\tif (peer.counted >= L.MAX_ACTIVE_HANDLERS) return this.fail(peer, FailReason.Overloaded);\n\t\t\treturn this.start(peer, receiver!, receiver!.callback, [player, value]);",
 		],
 		["swap", "the diagnostic names one message"],
 		["pair", S, "\t\tthis.noReceiver.add(definition);\n", "\n"],

@@ -3,8 +3,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crucible_compiler::extension::{
-    ElementFlags, File, Kind, ModifierFlags, Node, NodeFlags, ObjectFlags, SignatureKind, Symbol, SymbolFlags, Type,
-    TypeFlags, is_numeric_name, js_number,
+    ElementFlags, File, Kind, ModifierFlags, Node, NodeFlags, ObjectFlags, Signature, SignatureKind, Symbol,
+    SymbolFlags, Type, TypeFlags, is_numeric_name, js_number,
 };
 
 use crate::Code;
@@ -1306,6 +1306,11 @@ impl Walk<'_, '_> {
                 if let Some(callback) = self.callback(call.arguments().get(1)) {
                     self.callback_returns(call, callback, token);
                 }
+                if token == "AskServer"
+                    && let Some(options) = call.arguments().get(2)
+                {
+                    self.limited_returns(call, options);
+                }
             }
         }
         if let Some(name) = name {
@@ -1315,24 +1320,11 @@ impl Walk<'_, '_> {
 
     fn callback_returns(&mut self, call: Node, callback: Node, token: &str) {
         let signature = self.cx.signature_from_declaration(callback);
+        if self.reject_async_callback(call, signature) || token == "AskServer" {
+            return;
+        }
         let returned = self.cx.return_type(signature);
-        let parts = members(returned);
-        let asynchronous = callback.combined_modifier_flags().intersects(ModifierFlags::Async);
-        let promise = parts
-            .iter()
-            .any(|&t| t.symbol().is_some_and(|s| s.name() == "Promise" && self.standard(s, Standard::CompilerTypes)));
-        if asynchronous || promise {
-            self.report(
-                call,
-                Code::Rule(12),
-                "Network callbacks cannot be async or return a Promise; spawn a thread inside the callback.",
-            );
-            return;
-        }
-        if token == "AskServer" {
-            return;
-        }
-        let returns = parts.iter().any(|&t| {
+        let returns = members(returned).into_iter().any(|t| {
             !t.flags().intersects(TypeFlags::Void | TypeFlags::Undefined | TypeFlags::Never)
                 && !(token == "ClientReady" && !self.cx.signatures_of_type(t, SignatureKind::Call).is_empty())
         });
@@ -1342,6 +1334,46 @@ impl Walk<'_, '_> {
                 format!("{token} callbacks return nothing{allowed}; this one can return {}.", self.shown(returned));
             self.report(call, Code::Rule(12), &message);
         }
+    }
+
+    fn limited_returns(&mut self, call: Node, options: Node) {
+        let options_type = self.cx.type_at(options);
+        for variant in members(options_type) {
+            if let Some(property) = self.cx.property_of_type(variant, "limited") {
+                let callback = self.cx.non_missing_type_of_symbol(property);
+                for part in members(callback) {
+                    for signature in self.cx.signatures_of_type(part, SignatureKind::Call) {
+                        if self.reject_async_callback(call, signature) {
+                            return;
+                        }
+                        if self.cx.signature_is_method(signature) == Some(true) {
+                            self.report(
+                                call,
+                                Code::Rule(21),
+                                "receive() limited must be a function without a self argument.",
+                            );
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn reject_async_callback(&mut self, call: Node, signature: Signature) -> bool {
+        let asynchronous =
+            signature.declaration().is_some_and(|node| node.combined_modifier_flags().intersects(ModifierFlags::Async));
+        let promise = members(self.cx.return_type(signature))
+            .into_iter()
+            .any(|t| t.symbol().is_some_and(|s| s.name() == "Promise" && self.standard(s, Standard::CompilerTypes)));
+        if asynchronous || promise {
+            self.report(
+                call,
+                Code::Rule(12),
+                "Network callbacks cannot be async or return a Promise; spawn a thread inside the callback.",
+            );
+        }
+        asynchronous || promise
     }
 
     fn class_bases(&mut self, t: Type) -> Vec<Type> {

@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use tsrs_ast::{Kind, Node, Symbol, SymbolFlags};
-use tsrs_checker::{Checker, ElementFlags, LiteralValue, ObjectFlags, SignatureKind, Type, TypeFlags};
+use tsrs_checker::{Checker, ElementFlags, LiteralValue, ObjectFlags, Signature, SignatureKind, Type, TypeFlags};
 use tsrs_core::P;
 
 use super::Extractor;
@@ -472,25 +472,24 @@ impl Extractor {
                 continue;
             }
             for &signature in self.checker.get_signatures_of_type_exported(part, SignatureKind::Call) {
-                if let Some(this) = signature.this_parameter() {
-                    if let Some(declaration) = this.value_declaration() {
-                        let this_type = self.checker.get_type_at_location(declaration);
-                        if this_type.flags().intersects(TypeFlags::Void) {
-                            function = true;
-                        } else {
-                            method = true;
-                        }
-                    }
-                } else if let Some(declaration) = signature.declaration() {
-                    if self.is_method_declaration(declaration) {
-                        method = true;
-                    } else {
-                        function = true;
-                    }
+                match self.signature_is_method(signature) {
+                    Some(true) => method = true,
+                    Some(false) => function = true,
+                    None => {}
                 }
             }
         }
         Signatures { method, function }
+    }
+
+    pub(super) fn signature_is_method(&mut self, signature: P<Signature>) -> Option<bool> {
+        if let Some(this) = signature.this_parameter() {
+            let declaration = this.value_declaration()?;
+            let this_type = self.checker.get_type_at_location(declaration);
+            Some(!this_type.flags().intersects(TypeFlags::Void))
+        } else {
+            signature.declaration().map(|declaration| self.is_method_declaration(declaration))
+        }
     }
 
     pub(super) fn walk_types(&mut self, t: P<Type>, out: &mut Vec<P<Type>>) {

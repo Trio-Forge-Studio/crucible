@@ -92,7 +92,7 @@ export namespace Network {
 		active().broadcast(message, (payload as unknown[])[0]);
 	}
 
-	/** The requests of a rated message the server dropped or refused for their rate since boot, from every player. */
+	/** The requests of a rated message that exceeded its rate since boot, from every player. */
 	export function limited(message: ToServer<any> | AskServer<any, any>): number {
 		return active().limited(message);
 	}

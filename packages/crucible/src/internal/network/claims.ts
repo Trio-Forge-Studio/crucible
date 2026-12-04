@@ -10,6 +10,7 @@ export interface Claim {
 	readonly label: string;
 	readonly target: Definition | ClientReady;
 	readonly callback: Callback;
+	readonly limited?: Callback;
 }
 
 /** @internal */
@@ -36,7 +37,7 @@ function retire(claim: Claim) {
  * Re-checks what the compiler checked, because untransformed or cast code skips it. A violation throws from the
  * constructor and fails boot.
  */
-export function claim(owner: object, field: string, target: unknown, callback: unknown): Receiver {
+export function claim(owner: object, field: string, target: unknown, callback: unknown, options?: unknown): Receiver {
 	const state = readClaim();
 	if (state === undefined || state.object !== owner)
 		error("receive() must initialize a readonly field of the Subsystem being constructed");
@@ -47,14 +48,23 @@ export function claim(owner: object, field: string, target: unknown, callback: u
 	if (frozen) error(`${label}: receive() after the network commit`);
 	const side = (session ?? error(`${label}: receive() before the network session opened`)).side();
 	if (!typeIs(callback, "function")) error(`${label}: receive() needs a callback`);
+	const definition = definitionOf(target);
+	let limited: Callback | undefined;
+	if (options !== undefined) {
+		if (definition?.kind !== "ask-server") error(`${label}: receive() options require an askServer message`);
+		if (!typeIs(options, "table")) error(`${label}: receive() options must be a table`);
+		const handler = (options as { readonly limited?: unknown }).limited;
+		if (handler !== undefined && !typeIs(handler, "function"))
+			error(`${label}: receive() limited must be a callback`);
+		limited = handler;
+	}
 	if (target === ClientReady) {
 		if (side !== "server") error(`${label}: ClientReady is received in a server Subsystem.`);
 		for (const other of ready)
 			if (other.owner === state)
 				error(`${label}: ${other.label} already receives ClientReady; a Subsystem holds one`);
 	} else {
-		const definition =
-			definitionOf(target) ??
+		if (definition === undefined)
 			error(`${label}: receive() needs a message declared with toServer, toClient or askServer`);
 		const serverSide = definition.kind !== "to-client";
 		if (serverSide !== (side === "server"))
@@ -66,7 +76,7 @@ export function claim(owner: object, field: string, target: unknown, callback: u
 		const other = receivers.get(definition);
 		if (other !== undefined) error(`${definition.name} has two receivers: ${other.label} and ${label}`);
 	}
-	const entry: Claim = { owner: state, label, target: target as Definition | ClientReady, callback };
+	const entry: Claim = { owner: state, label, target: target as Definition | ClientReady, callback, limited };
 	if (target === ClientReady) ready.push(entry);
 	else receivers.set(target as Definition, entry);
 	live.add(entry);

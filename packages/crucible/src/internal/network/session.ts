@@ -178,6 +178,7 @@ export abstract class Session implements NetworkLifecycle {
 	protected start(
 		peer: Peer,
 		claim: Claim,
+		callback: Callback,
 		args: readonly unknown[],
 		request?: { readonly definition: Definition; readonly nonce: number },
 	) {
@@ -190,7 +191,7 @@ export abstract class Session implements NetworkLifecycle {
 		peer.running.push(entry);
 		peer.counted += 1;
 		const thread = coroutine.create(() => {
-			const [ok, value] = xpcall(claim.callback, traceback, ...args);
+			const [ok, value] = xpcall(callback, traceback, ...args);
 			disown(coroutine.running());
 			this.finish(peer, entry, ok, value);
 		});

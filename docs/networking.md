@@ -7,7 +7,7 @@ Declare messages and receivers with the root of `@trioforge/crucible`, which is 
 ```ts
 import { askServer, ClientReady, receive, toClient, toServer } from "@trioforge/crucible";
 import type { AskFailure, AskOptions, AskResult, AskServer, PayloadArgs, ToClient, ToServer } from "@trioforge/crucible";
-import type { ToServerOptions } from "@trioforge/crucible";
+import type { ReceiveOptions, ToServerOptions } from "@trioforge/crucible";
 import type { f32, f64, u8, u16, u32 } from "@trioforge/crucible";
 ```
 
@@ -69,12 +69,24 @@ Each player has an allowance for each rated message. It holds `burst` requests a
 
 `burst: 1` spaces requests evenly. `Wheel.Spin` runs once, and a second spin is refused until 0.2 seconds have passed, so two spins sent in the same frame run once. Strict spacing is sensitive to network jitter. Two spins a player sends 0.2 seconds apart can arrive closer together, and the second is refused. Leave `burst` out, or raise it, unless the game must refuse a request sent right after another.
 
-A request over the rate never reaches its callback:
+A request over the rate skips the main callback. The server drops an event and returns the `limited` failure for an ask by default.
 
-- An event is dropped. The callback does not run and the client is not told.
-- An ask answers `limited`, which no other failure uses, so the client can tell it from `unavailable` and `overloaded`.
+Pass `{ limited }` as the third argument to `receive` to answer an over-rate ask with a game-defined response. The `limited` callback takes the player and returns the ask's response type. The server calls it before opening the request body. It shares the main callback's active-handler cap, so the client can still get `overloaded`.
 
-A rate never kicks the player. The first request over the rate for each player and message is reported as a warning, such as `Crucible dropped Cannon.Tap from Ann: over its rate of 8 per second`. `Network.limited(message)` on the server returns how many requests of a message the server dropped or refused for their rate since boot, from every player.
+```ts
+// src/server/rebirth.ts
+import { receive, Subsystem } from "@trioforge/crucible";
+import type { AskServer } from "@trioforge/crucible";
+
+declare const Rebirth: AskServer<undefined, boolean>;
+declare function rebirth(player: Player): boolean;
+
+export class RebirthService extends Subsystem {
+	private readonly rebirth = receive(Rebirth, rebirth, { limited: () => false });
+}
+```
+
+Exceeding the rate never kicks the player. When a message has no `limited` callback, the server warns on the first request over the rate for each player, such as `Crucible dropped Cannon.Tap from Ann: over its rate of 8 per second`. `Network.limited(message)` counts every request over the rate since boot, including requests answered by a `limited` callback.
 
 A message is declared in a shared module:
 

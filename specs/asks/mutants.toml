@@ -99,7 +99,7 @@ name = "no-active-cap"
 why = "The server starts a handler past MAX_ACTIVE_HANDLERS instead of refusing overloaded."
 breaks = "Counted"
 find = '''
-                /\ counted < MaxActive
+    /\ counted < MaxActive
 '''
 replace = '''
 '''
@@ -143,12 +143,13 @@ name = "limited-still-starts"
 why = "The server answers limited and also starts the handler."
 breaks = "LimitedNeverRuns"
 find = '''
-          /\ UNCHANGED <<speer, handler, counted, rate>>
+                /\ Send(p.n, "limited")
+                /\ UNCHANGED <<handler, counted>>
 '''
 replace = '''
-          /\ handler' = [handler EXCEPT ![p.n] = "running"]
-          /\ counted' = counted + 1
-          /\ UNCHANGED <<speer, rate>>
+                /\ Send(p.n, "limited")
+                /\ handler' = [handler EXCEPT ![p.n] = "running"]
+                /\ counted' = counted + 1
 '''
 
 [[mutant]]

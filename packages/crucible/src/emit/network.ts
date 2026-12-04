@@ -1,4 +1,12 @@
-import type { AskServer, ReceiveCallback, Receiver, ReceiveTarget, ToClient, ToServer } from "../network";
+import type {
+	AskServer,
+	ReceiveCallback,
+	ReceiveOptions,
+	Receiver,
+	ReceiveTarget,
+	ToClient,
+	ToServer,
+} from "../network";
 import { define } from "../internal/network/catalog";
 import { claim } from "../internal/network/claims";
 import type { Node } from "../internal/network/schema";
@@ -40,6 +48,7 @@ export function receive<T extends ReceiveTarget>(
 	field: string,
 	target: T,
 	callback: ReceiveCallback<T>,
+	options?: ReceiveOptions<T>,
 ): Receiver {
-	return claim(owner, field, target, callback);
+	return claim(owner, field, target, callback, options);
 }
