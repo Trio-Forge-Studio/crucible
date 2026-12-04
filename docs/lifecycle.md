@@ -6,6 +6,8 @@ Game code is classes. A class that extends `Subsystem` is a Subsystem. `boot` co
 
 A registered class is named, declared at the top level of its module, has no type parameters and has a public constructor. Code never calls `new` on one. `new` outside Crucible throws `constructed outside Crucible`. `crucible docs diagnostics` lists the compile errors for each rule on this page.
 
+Both Subsystems and behaviours have a protected, read-only `this.log`. Its source is the class name. See [Logging](logging.md) for log levels and sinks.
+
 ## Write a Subsystem
 
 ```ts
@@ -47,11 +49,11 @@ export class Spinner extends CrucibleBehaviour<"Spinner", BasePart> {
 	private readonly label = attribute<string>();
 
 	protected override onEnable() {
-		print(`${this.label} spins at ${this.speed}`);
+		print(`${this.label()} spins at ${this.speed()}`);
 	}
 
 	protected override update(dt: number) {
-		this.instance.CFrame = this.instance.CFrame.mul(CFrame.Angles(0, math.rad(this.speed * dt), 0));
+		this.instance.CFrame = this.instance.CFrame.mul(CFrame.Angles(0, math.rad(this.speed() * dt), 0));
 	}
 }
 ```
@@ -62,9 +64,11 @@ An instance of the wrong class is never bound, and Crucible warns once.
 
 ### Attributes
 
-`attribute()` reads an instance attribute into a field. The attribute's name is the field name with its first letter in upper case, so `speed` reads `Speed`. `attribute(90)` is optional and takes `90` when the attribute is missing as the behaviour is built. `attribute<string>()` is required. A field can be `string`, `number`, `boolean`, `Vector3`, `Color3`, a literal, or a union of them.
+`attribute()` creates a read-only getter for an instance attribute. Call the field to read it, as in `this.speed()`. The attribute's name is the field name with its first letter in upper case, so `speed` reads `Speed`. `attribute(90)` reads `90` whenever the optional attribute is missing. `attribute<string>()` requires the attribute. A getter can return a `string`, `number`, `boolean`, `Vector3`, `Color3`, a literal, or a union of them.
 
-A required attribute that is missing, or any attribute of the wrong type, keeps the instance unbound and logs a warning. Fixing the attribute binds it. When a bound behaviour's attribute changes, the field takes the new value. A write of the wrong type keeps the last valid value and warns. Removing a required attribute counts as a write of the wrong type. Removing an optional attribute sets the field to `undefined`, not to its fallback, so read an optional field with `??` when the attribute can be removed at run time.
+A missing required attribute or a value of the wrong type keeps the instance unbound and logs a warning. Fixing the attribute binds the instance. After binding, an invalid write or removal of a required attribute keeps the last valid value and logs a warning. Removing an optional attribute restores its fallback.
+
+Attribute getters track changes in Charm. Pass a getter to `watch(this.speed, onChange)` to run an owned callback when the value changes.
 
 ### Find, enable and remove a behaviour
 
@@ -207,6 +211,14 @@ export class Course extends Subsystem {
 		super();
 	}
 
+	public hasCheckpoint(part: BasePart) {
+		return this.checkpoints.some((checkpoint) => checkpoint.instance === part);
+	}
+
+	public checkpointNames() {
+		return this.checkpoints.values().map((checkpoint) => checkpoint.instance.Name);
+	}
+
 	protected override start() {
 		print(`${this.checkpoints.size()} checkpoints`);
 		this.checkpoints.observe(
@@ -217,7 +229,9 @@ export class Course extends Subsystem {
 }
 ```
 
-`size()`, `has(item)`, `first()` and `forEach(visit)` read the set now. `observe(added, removed)` calls `added` for every current member and every later one, calls `removed` when one leaves, and returns a function that stops it. A subscription made from a hook ends with its object. Callbacks passed to `forEach` and `observe` must not yield or throw. A failure is logged and faults no object.
+`size()`, `has(item)` and `first()` read the set now. `values()` returns a fresh array in the order members joined. `some(test)` visits members in that order and stops at the first match. It returns `false` for an empty set or when nothing matches. The predicate runs in the caller's scope, so errors reach the caller and any rules on yielding still apply.
+
+`forEach(visit)` visits current members in join order. `observe(added, removed)` calls `added` for every current member and every later one, calls `removed` when one leaves, and returns a function that stops it. A subscription made from a hook ends with its object. Crucible runs each callback passed to `forEach` or `observe` in its own scope. These callbacks must not yield or throw. Crucible logs a callback failure without faulting an object.
 
 ### inject
 

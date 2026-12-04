@@ -40,14 +40,19 @@ try {
 			include: ["src"],
 		}),
 	);
-	const source = `import { CrucibleBehaviour, type BehaviourClass } from "@trioforge/crucible";
-import { attribute } from "@trioforge/crucible";
+	const source = `import { attribute, CrucibleBehaviour, inject, Subsystem, type BehaviourClass } from "@trioforge/crucible";
+export class LockerDefaults extends Subsystem { readonly speed = 30; }
 export abstract class TriggerZone<Tag extends string> extends CrucibleBehaviour<Tag, Model> {
-	readonly speed = attribute<number>(30);
-	readonly seen = this.speed;
+	readonly defaults = inject<LockerDefaults>();
+	readonly speed = attribute<number>(this.defaults.speed);
+	readonly seen = this.speed();
 	protected override update(_dt: number): void {}
 }
-export class LockerZone extends TriggerZone<"Locker"> {}
+export class LockerZone extends TriggerZone<"Locker"> {
+	protected override awake(): void {
+		this.log.with({ speed: this.speed(), fallback: this.defaults.speed }).info("locker speed {speed}, fallback {fallback}");
+	}
+}
 export const concrete: BehaviourClass<LockerZone> = LockerZone;
 export function lookup(instance: Instance): LockerZone | undefined { return LockerZone.get(instance); }
 `;

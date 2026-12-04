@@ -4,30 +4,28 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const repo = path.resolve(import.meta.dirname, "../..");
+const sample = path.resolve(import.meta.dirname, "../../examples/sample-game");
+const { dependencies, devDependencies } = JSON.parse(fs.readFileSync(path.join(sample, "package.json"), "utf8"));
 export function typecheck(files, options = {}) {
 	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "crucible-types-"));
 	try {
-		fs.symlinkSync(
-			path.join(repo, "examples/sample-game/node_modules"),
-			path.join(scratch, "node_modules"),
-			"junction",
-		);
+		// A node_modules junction breaks the relative package symlinks pnpm creates on Windows.
+		for (const name of Object.keys({ ...dependencies, ...devDependencies })) {
+			const target = path.join(scratch, "node_modules", name);
+			fs.mkdirSync(path.dirname(target), { recursive: true });
+			fs.symlinkSync(fs.realpathSync(path.join(sample, "node_modules", name)), target, "junction");
+		}
 		fs.mkdirSync(path.join(scratch, "src"));
 		for (const side of ["shared", "server", "client"])
-			fs.symlinkSync(
-				path.join(repo, "examples/sample-game/src", side),
-				path.join(scratch, "src", side),
-				"junction",
-			);
+			fs.symlinkSync(path.join(sample, "src", side), path.join(scratch, "src", side), "junction");
 		// crucible build generates it, and the sample's shop imports the module it declares.
 		fs.copyFileSync(
-			path.join(repo, "examples/sample-game/src/crucible-experience.d.ts"),
+			path.join(sample, "src/crucible-experience.d.ts"),
 			path.join(scratch, "src/crucible-experience.d.ts"),
 		);
 		const names = [];
 		for (const [name, code] of files) {
-			const file = path.join(scratch, "src", path.relative(path.join(repo, "examples/sample-game/src"), name));
+			const file = path.join(scratch, "src", path.relative(path.join(sample, "src"), name));
 			fs.mkdirSync(path.dirname(file), { recursive: true });
 			fs.writeFileSync(file, code);
 			names.push(file);
@@ -35,7 +33,7 @@ export function typecheck(files, options = {}) {
 		fs.writeFileSync(
 			path.join(scratch, "tsconfig.json"),
 			JSON.stringify({
-				extends: path.join(repo, "examples/sample-game/tsconfig.json"),
+				extends: path.join(sample, "tsconfig.json"),
 				compilerOptions: { noEmit: true, rootDir: scratch, ...options },
 				files: [...names, path.join(scratch, "src/crucible-experience.d.ts")],
 				include: [],

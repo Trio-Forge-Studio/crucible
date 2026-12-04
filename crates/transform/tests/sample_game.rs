@@ -163,7 +163,7 @@ fn the_sample_game_compiles_with_its_registrations_and_boot_globs() {
     );
     let controller = source("server/systems/controller.luau");
     assert!(controller.contains(
-        "__crucible.defineClass(Controller, {\n\tkind = \"subsystem\",\n\tid = \"@trioforge/crucible-sample-game/server/systems/controller:Controller\",\n\tdeps = { \"@trioforge/crucible-sample-game/server/systems/store:Store\", \"@trioforge/crucible-sample-game/server/systems/store:StoreStatus\", \"@trioforge/crucible-sample-game/server/systems/store:Store\" },\n\tprovides = {},\n\tfieldStart = 1,\n})"
+        "__crucible.defineClass(Controller, {\n\tkind = \"subsystem\",\n\tid = \"@trioforge/crucible-sample-game/server/systems/controller:Controller\",\n\tname = \"Controller\",\n\tdeps = { \"@trioforge/crucible-sample-game/server/systems/store:Store\", \"@trioforge/crucible-sample-game/server/systems/store:StoreStatus\", \"@trioforge/crucible-sample-game/server/systems/store:Store\" },\n\tprovides = {},\n\tfieldStart = 1,\n})"
     ));
     assert!(controller.contains("self.status = __crucible.resolveField(0)"));
     assert!(controller.contains("self.storeField = __crucible.resolveField(1)"));

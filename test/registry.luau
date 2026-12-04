@@ -238,6 +238,70 @@ for _, mode in { "forEach", "observe" } do
 	end
 end
 
+tests["values copies the enabled members in enable order"] = function()
+	local w = world()
+	local _, record = w.define("Item", "behaviour", nil, { provides = { "I" } })
+	w.seal()
+	local a, b, c = w.track(record), w.track(record), w.track(record)
+	local set = w.emit.resolveAll("I")
+	spec.eq(#set:values(), 0, "empty before enable")
+	w.admit({ a, b, c })
+	w.life.request(b, 1)
+	local values = set:values()
+	spec.eq(#values, 2, "only enabled members")
+	spec.eq(values[1], a.object, "first enabled member")
+	spec.eq(values[2], c.object, "second enabled member")
+	spec.eq(set:values() == values, false, "a fresh copy each call")
+	table.clear(values)
+	spec.eq(set:size(), 2, "clearing the copy leaves the set")
+end
+
+tests["some stops at the first match and runs the test in the caller's scope"] = function()
+	local w = world()
+	local _, record = w.define("Item", "behaviour", nil, { provides = { "I" } })
+	w.seal()
+	local a, b, c = w.track(record), w.track(record), w.track(record)
+	local set = w.emit.resolveAll("I")
+	spec.eq(
+		set:some(function()
+			return true
+		end),
+		false,
+		"empty set"
+	)
+	w.admit({ a, b, c })
+	local tested = {}
+	local caller = coroutine.running()
+	spec.eq(
+		set:some(function(item)
+			spec.eq(coroutine.running(), caller, "predicate runs on the caller's thread")
+			table.insert(tested, item)
+			return item == b.object
+		end),
+		true,
+		"match"
+	)
+	spec.eq(#tested, 2, "stopped at the match")
+	spec.eq(tested[1], a.object, "first member tested")
+	spec.eq(tested[2], b.object, "second member tested")
+	spec.eq(
+		set:some(function()
+			return false
+		end),
+		false,
+		"no match"
+	)
+	local ok, err = pcall(set.some, set, function()
+		error("test failed")
+	end)
+	spec.eq(ok, false, "the error reaches the caller")
+	spec.has(err, "test failed", "its message")
+	spec.eq(#w.engine.logs, 0, "nothing logged")
+	for _, state in { a, b, c } do
+		spec.eq(state.fault, nil, "member not blamed")
+	end
+end
+
 tests["act-on 5: a failing walk restores its state and the next walk visits every member in order"] = function()
 	local w = world()
 	local set = w.emit.resolveAll("I")
@@ -372,12 +436,13 @@ tests["emit attribute uses the matching construction claim and keeps false and z
 		end,
 	})
 	w.seal()
-	local state = w.track(record, { speed = 0, open = false })
+	local atom = w.graph.package("@rbxts/charm/src").atom
+	local state = w.track(record, { speed = atom(0), open = atom(false), label = atom(nil), absent = atom(nil) })
 	w.admit({ state })
-	spec.eq(state.object.speed, 0, "zero admitted")
-	spec.eq(state.object.open, false, "false admitted")
-	spec.eq(state.object.label, "fallback", "absent fallback")
-	spec.eq(state.object.absent, nil, "absent optional")
+	spec.eq(state.object.speed(), 0, "zero admitted")
+	spec.eq(state.object.open(), false, "false admitted")
+	spec.eq(state.object.label(), "fallback", "absent fallback")
+	spec.eq(state.object.absent(), nil, "absent optional")
 	spec.eq(w.claim.readClaim(), nil, "clear")
 	spec.eq(pcall(class.new), false, "unclaimed construction fails")
 	w.claim.setClaim(state)

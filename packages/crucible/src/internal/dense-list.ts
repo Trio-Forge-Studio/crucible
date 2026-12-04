@@ -5,6 +5,14 @@ function walk<T extends defined>(items: readonly (T | undefined)[], stop: number
 	}
 }
 
+function search<T extends defined>(items: readonly (T | undefined)[], stop: number, test: (item: T) => boolean) {
+	for (let i = 0; i < stop; i++) {
+		const item = items[i];
+		if (item !== undefined && test(item)) return true;
+	}
+	return false;
+}
+
 /**
  * @internal
  * Ordered list with O(1) append, O(1) removal by tombstone, and allocation-free iteration. Holes are
@@ -19,6 +27,7 @@ export class DenseList<T extends defined> {
 	private end = 0;
 	private count = 0;
 	private depth = 0;
+	private searches?: Set<thread>;
 
 	size(): number {
 		return this.count;
@@ -56,6 +65,18 @@ export class DenseList<T extends defined> {
 		if (!ok) error(err, 0);
 	}
 
+	some(test: (item: T) => boolean): boolean {
+		const searches = (this.searches ??= setmetatable(new Set<thread>(), { __mode: "k" }));
+		const thread = coroutine.running();
+		const nested = searches.has(thread);
+		searches.add(thread);
+		const [ok, found] = pcall(search, this.items, this.end, test);
+		if (!nested) searches.delete(thread);
+		this.compactIfSparse();
+		if (!ok) error(found, 0);
+		return found as boolean;
+	}
+
 	first(): T | undefined {
 		for (let i = 0; i < this.end; i++) {
 			const item = this.items[i];
@@ -66,6 +87,13 @@ export class DenseList<T extends defined> {
 
 	private compactIfSparse() {
 		if (this.depth > 0 || this.end - this.count <= this.end / 2) return;
+		// A cancelled predicate never returns through pcall.
+		if (this.searches !== undefined) {
+			for (const thread of this.searches) {
+				if (coroutine.status(thread) !== "dead") return;
+				this.searches.delete(thread);
+			}
+		}
 		let write = 0;
 		for (let read = 0; read < this.end; read++) {
 			const item = this.items[read];

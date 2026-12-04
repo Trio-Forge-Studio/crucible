@@ -41,6 +41,14 @@ export class ImplementerSet<T extends object> implements All<T> {
 	first(): T | undefined {
 		return this.members.first();
 	}
+	values(): T[] {
+		const items = new Array<T>();
+		this.members.forEach((member) => items.push(member));
+		return items;
+	}
+	some(test: (item: T) => boolean): boolean {
+		return this.members.some(test);
+	}
 	forEach(visitor: (item: T) => void) {
 		const owner = current();
 		this.members.forEach((member) => this.deliver(owner, visitor, member));

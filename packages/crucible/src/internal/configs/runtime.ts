@@ -626,5 +626,11 @@ class ConfigRuntime extends Subsystem {
 }
 
 export function installConfigRuntime() {
-	define(ConfigRuntime, { kind: "subsystem", id: "Crucible.ConfigRuntime" as TypeId, deps: [], provides: [] });
+	define(ConfigRuntime, {
+		kind: "subsystem",
+		id: "Crucible.ConfigRuntime" as TypeId,
+		name: "ConfigRuntime",
+		deps: [],
+		provides: [],
+	});
 }

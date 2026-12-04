@@ -47,7 +47,7 @@ local function subsystemClass(h, id: string, constructor: (any) -> ())
 		h.root.Subsystem.constructor(self)
 		constructor(self)
 	end
-	h.emit.defineClass(class, { kind = "subsystem", id = id, deps = {}, provides = {} })
+	h.emit.defineClass(class, { kind = "subsystem", id = id, name = id, deps = {}, provides = {} })
 	return class
 end
 
@@ -160,9 +160,9 @@ return {
 		local instance = part({ Identity = "ann", Speed = 30 })
 		local member = h.testing.behaviour(h.Member, instance)
 		spec.eq(member.instance, instance, "bound to the instance")
-		spec.eq(member.identity, "ann", "a required attribute")
-		spec.eq(member.speed, 30, "an attribute the instance sets")
-		spec.eq(h.testing.behaviour(h.Member, part({ Identity = "bob" })).speed, 17, "the fallback applies")
+		spec.eq(member.identity(), "ann", "a required attribute")
+		spec.eq(member.speed(), 30, "an attribute the instance sets")
+		spec.eq(h.testing.behaviour(h.Member, part({ Identity = "bob" })).speed(), 17, "the fallback applies")
 		spec.list(h.messages, {}, "building runs no hook")
 		member:awake()
 		member:onEnable()

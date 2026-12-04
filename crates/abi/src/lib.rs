@@ -10,9 +10,10 @@ pub use declaration::declaration;
 /// Raised by any change a compiled game would notice: a function, parameter, record field, schema builder or check
 /// that is added, removed, renamed, moved or retyped. Version 2 adds the `crucible:experience` handles, which a runtime's
 /// `grant` must read, so a compiler that checks grants by handle never compiles against a runtime that has none. Version 3
-/// passes `toServer` and `askServer` a per-player rate and burst, which an older runtime would ignore. Version 4 adds
-/// `resolveField` and the class record's `fieldStart` to read field dependencies from the construction claim.
-pub const VERSION: u32 = 4;
+/// passes `toServer` and `askServer` a per-player rate and burst, which an older runtime would ignore. Version 4 passes
+/// the declared class name to `defineClass` for the class logger. Version 5 returns a reactive getter from `attribute`.
+/// Version 6 adds the `resolveField` function and the `fieldStart` registration field for injected fields.
+pub const VERSION: u32 = 6;
 
 /// The field of the runtime's `package.json` that records the ABI version the runtime implements.
 pub const MANIFEST_FIELD: &str = "crucibleAbi";
@@ -262,6 +263,7 @@ pub mod record {
     /// Every record's fields after `kind`.
     pub const CLASS: &[Field] = &[
         field(ID, STRING),
+        field(NAME, STRING),
         field(DEPS, "readonly Dependency[]"),
         field(PROVIDES, "readonly string[]"),
         Field { name: FIELD_START, ty: "number", optional: true },

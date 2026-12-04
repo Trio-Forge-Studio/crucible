@@ -26,6 +26,7 @@ return {
 			end
 			p.graph.module("emit").defineClass(class, {
 				id = module.Name,
+				name = module.Name,
 				kind = "subsystem",
 				deps = if module.Name == "Consumer" then { "Provider" } else {},
 				provides = {},

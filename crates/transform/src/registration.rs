@@ -424,6 +424,18 @@ impl Walk<'_, '_> {
         self.type_id(t, at).map_or(Dependency::Invalid, Dependency::One)
     }
 
+    fn attribute_field_check(&mut self, t: Type, at: Node) -> Check {
+        let signatures = self.cx.signatures_of_type(t, SignatureKind::Call);
+        if let [signature] = signatures.as_slice()
+            && signature.parameters().is_empty()
+        {
+            let value = self.cx.return_type(*signature);
+            return self.attribute_check(value, at);
+        }
+        self.report(at, Code::Rule(7), "Attribute fields must be zero-argument getters.");
+        Check::Invalid
+    }
+
     fn attribute_check(&mut self, t: Type, at: Node) -> Check {
         self.global_type(t, at, &mut HashSet::new());
         let flags = t.flags();
@@ -470,7 +482,7 @@ impl Walk<'_, '_> {
         self.report(
             at,
             Code::Rule(7),
-            "Attribute fields support string, number, boolean, Vector3, Color3 and literal unions.",
+            "Attribute getters support string, number, boolean, Vector3, Color3 and literal unions.",
         );
         Check::Invalid
     }
@@ -523,19 +535,19 @@ impl Walk<'_, '_> {
         let constructor = lineage.iter().find_map(|d| d.members().iter().find(|m| m.kind() == Kind::Constructor));
         let hidden = constructor
             .is_some_and(|c| c.combined_modifier_flags().intersects(ModifierFlags::Private | ModifierFlags::Protected));
-        if node.kind() != Kind::ClassDeclaration
-            || node.name().is_none()
-            || node.parent().is_none_or(|p| p.kind() != Kind::SourceFile)
-            || !node.type_parameters().is_empty()
-            || hidden
-        {
+        let Some(name) = node.name().filter(|_| {
+            node.kind() == Kind::ClassDeclaration
+                && node.parent().is_some_and(|p| p.kind() == Kind::SourceFile)
+                && node.type_parameters().is_empty()
+                && !hidden
+        }) else {
             self.report(
                 node,
                 Code::Rule(3),
                 "Registered classes must be named, non-generic, module-level classes with public constructors.",
             );
             return None;
-        }
+        };
         let symbol = self.cx.symbol_of_declaration(node)?;
         let static_type = self.cx.type_of_symbol(symbol);
         let construct = self.cx.signatures_of_type(static_type, SignatureKind::Construct).first().copied();
@@ -575,8 +587,17 @@ impl Walk<'_, '_> {
             stack.extend(next.into_iter().rev());
         }
         let id = self.type_id(instance, node);
-        let mut class =
-            Class { kind, id, deps, field_start, provides, tag: None, instance: Vec::new(), attributes: Vec::new() };
+        let mut class = Class {
+            kind,
+            id,
+            name: name.text().into(),
+            deps,
+            field_start,
+            provides,
+            tag: None,
+            instance: Vec::new(),
+            attributes: Vec::new(),
+        };
         if kind == ClassKind::Behaviour {
             let member = |w: &mut Self, name: &str| {
                 let property = w.cx.property_of_type(instance, name)?;
@@ -617,7 +638,7 @@ impl Walk<'_, '_> {
                     continue;
                 }
                 let t = self.cx.type_of_symbol(property);
-                let check = self.attribute_check(t, declaration);
+                let check = self.attribute_field_check(t, declaration);
                 class.attributes.push(Attribute {
                     field: property.name().into(),
                     check,
@@ -883,6 +904,6 @@ impl Walk<'_, '_> {
             self.global_references(Some(argument), field, &mut seen);
         }
         let t = self.cx.type_at(field);
-        self.attribute_check(t, field);
+        self.attribute_field_check(t, field);
     }
 }
