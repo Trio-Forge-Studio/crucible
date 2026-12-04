@@ -9,6 +9,22 @@ import { Logging, LogLevel } from "@trioforge/crucible";
 import type { Logger, LogRecord, LogSink, SinkSubscription, LogContext, LogProperties } from "@trioforge/crucible";
 ```
 
+## Log from a Subsystem or behaviour
+
+Use `this.log` in a Subsystem or behaviour. Crucible gives each class a protected, read-only `Logger` and uses the class name as the record's `source`. Every instance of a behaviour shares its class's logger.
+
+```ts
+import { Subsystem } from "@trioforge/crucible";
+
+export class Round extends Subsystem {
+	protected override awake() {
+		this.log.info("round ready");
+	}
+}
+```
+
+This record has the source `Round`. Use `Logging.getLogger` for module-level code.
+
 ## Create a logger
 
 Call `Logging.getLogger` once per module, at the top level, with an explicit dotted name. The name is the record's `source`, and the default output prints it in brackets.
@@ -119,7 +135,7 @@ subscription.disconnect();
 
 Every record goes to each connected sink whose minimum is at or below the record's level, in the order the sinks were added. The call to `log.info` or another level method runs the sinks before it returns.
 
-Sinks receive game records, from loggers that `getLogger` created, and the one Debug record that `boot` writes from `Crucible.Boot` on each side. Crucible's own runtime diagnostics go to the Roblox output, never to sinks.
+Sinks receive game records from `this.log` and `Logging.getLogger`, plus the one Debug record that `boot` writes from `Crucible.Boot` on each side. Crucible's own runtime diagnostics go to the Roblox output, never to sinks.
 
 These rules apply to a sink:
 

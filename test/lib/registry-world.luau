@@ -74,6 +74,7 @@ return function()
 		end
 		w.emit.defineClass(class, {
 			id = id,
+			name = id,
 			kind = kind,
 			deps = options.deps or {},
 			provides = options.provides or {},

@@ -49,15 +49,19 @@ test("a flow passes only when every press adds the multiplier to the coins and t
 test("log lines count only after this run's server marker", () => {
 	const native = [
 		"S1|other|server|marker",
-		"Sample.Wallet old collected 1",
+		"[Wallet] old collected 1",
 		"S1|run-a|server|marker",
 		"unrelated engine line",
-		"Sample.Wallet Player1 collected 1",
+		"[Wallet] Player1 collected 1",
+		"[Hud] hud Coins: 1   Total: 1   Last: +1",
+		"[Sample.Server] game info server",
 		"S1|run-a|client|marker",
 	].join("\n");
 	assert.deepEqual(markerLines(native, "run-a"), [
 		"S1|run-a|server|marker",
-		"Sample.Wallet Player1 collected 1",
+		"[Wallet] Player1 collected 1",
+		"[Hud] hud Coins: 1   Total: 1   Last: +1",
+		"[Sample.Server] game info server",
 		"S1|run-a|client|marker",
 	]);
 	assert.deepEqual(markerLines(native, "run-b"), []);
