@@ -605,6 +605,42 @@ export const Tagged = toServer<{{Kind:\"A\";Tag:\"A\";x:number}}|{{Kind:\"A\";Ta
     has(&luau, "askServer(\"X.Ask\", __crucible.n.string, __crucible.n.u16, 37, nil, nil)");
 }
 
+#[test]
+fn composed_payloads_lower_to_the_same_wire_schema_as_spelled_out_types() {
+    let game = fresh();
+    game.write(
+        "src/shared/messages.ts",
+        r#"
+import { askServer, toClient, toServer, u16 } from "@trioforge/crucible";
+
+type Left = { id: u16; label?: string };
+type Right = { active: boolean; id: number };
+type Combined = Left & Right;
+type ObjectLiteral = { active: boolean; id: u16; label?: string };
+
+type ByKind = { leave: {}; join: { userId: u16 } };
+type Mapped = { [K in keyof ByKind]: { kind: K } & ByKind[K] }[keyof ByKind];
+type Tagged = { kind: "join"; userId: u16 } | { kind: "leave" };
+
+export const CombinedEvent = toClient<Combined>("X.Combined");
+export const ObjectEvent = toClient<ObjectLiteral>("X.Object");
+export const MappedEvent = toServer<Mapped>("X.Mapped");
+export const TaggedEvent = toServer<Tagged>("X.Tagged");
+export const ComposedAsk = askServer<Mapped, Combined>("X.ComposedAsk");
+export const ExplicitAsk = askServer<Tagged, ObjectLiteral>("X.ExplicitAsk");
+"#,
+    );
+    let luau = game.luau("shared/messages.luau");
+    let found = calls(&luau, &MESSAGES);
+    for (composed, explicit, count) in
+        [("X.Combined", "X.Object", 1), ("X.Mapped", "X.Tagged", 1), ("X.ComposedAsk", "X.ExplicitAsk", 2)]
+    {
+        for (actual, expected) in found[composed][1..=count].iter().zip(&found[explicit][1..=count]) {
+            assert_eq!(canon(actual), canon(expected), "{composed} and {explicit}");
+        }
+    }
+}
+
 fn negatives() -> Vec<(String, &'static str, String)> {
     let mut cases: Vec<(String, &'static str, String)> = vec![
         ("local const".into(), "CRU017", "const X = toServer<string>(\"X.Test\");".into()),

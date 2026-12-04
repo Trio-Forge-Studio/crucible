@@ -89,6 +89,7 @@ pub(crate) fn register(cx: &mut LowerCx<'_, '_>, class: &Class, local: &Name) ->
     let mut fields = vec![
         keyed(KIND, Expr::string(kind)),
         keyed(ID, string(class.id.as_deref().unwrap_or("invalid"))),
+        keyed(NAME, string(&class.name)),
         keyed(DEPS, Expr::Table(deps)),
         keyed(PROVIDES, ids(&class.provides)),
     ];
@@ -258,6 +259,6 @@ pub(crate) fn boot(cx: &mut LowerCx<'_, '_>, call: Node) -> Expr {
     callee.call(args)
 }
 
-pub(crate) fn load(glob: &str) -> Expr {
-    string(glob)
+pub(crate) fn load(globs: &[Box<str>]) -> Expr {
+    Expr::Table(globs.iter().map(|glob| Field::Item(string(glob))).collect())
 }

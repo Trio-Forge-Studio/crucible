@@ -18,7 +18,17 @@ boot({ load: ["src/client/systems/**", "src/shared/**/*Store.ts"] });
 
 ## Write load globs
 
-`load` takes an array of string literals. The Crucible compiler reads them at compile time and replaces each one with the instance path of the folder it names. The compile fails with `CRU006` when an entry is not a string literal, when a spread or computed key follows `load`, when the glob's folder is outside the Rojo mapping, or when the glob matches no module.
+`load` takes an array literal with string literals and spreads of `as const` string tuples. Declare each tuple with `const` and initialize it with an array followed by `as const`. Tuples can come from imports and can spread other tuples declared the same way.
+
+```ts
+import { boot } from "@trioforge/crucible/server";
+
+const SYSTEMS = ["src/server/systems/**"] as const;
+const STORES = ["src/shared/**/*Store.ts"] as const;
+boot({ load: [...SYSTEMS, ...STORES, "src/server/round/RoundService.ts"] });
+```
+
+The Crucible compiler expands the tuples in order and resolves each glob through the Rojo mapping at compile time. It reports an invalid glob at the string literal, including when the literal is in an imported file. A spread or computed key after the `load` property still fails with `CRU006`.
 
 A glob is a folder path followed by a pattern. The folder is everything before the last `/` ahead of the first `*`, `?`, `{` or `[`. A glob without a pattern names one file. The pattern matches instance names, so `.ts` and `.tsx` at its end are dropped. A pattern supports these forms:
 

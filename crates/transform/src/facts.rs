@@ -15,9 +15,7 @@ pub enum Fact {
         field: Box<str>,
     },
     Boot,
-    /// A `boot` load glob, as the instance path pattern the runtime matches, such as
-    /// `crucible-path:ServerScriptService/TS/systems/**`.
-    Load(Box<str>),
+    Load(Box<[Box<str>]>),
 }
 
 /// `__crucible.<kind>(name, ...kept arguments, ...schemas, ...tail)`.
@@ -120,6 +118,7 @@ pub enum ClassKind {
 pub struct Class {
     pub kind: ClassKind,
     pub id: Option<Box<str>>,
+    pub name: Box<str>,
     /// The constructor's parameters in order.
     pub deps: Vec<Dependency>,
     /// Every base class and implemented interface below Crucible's own classes.

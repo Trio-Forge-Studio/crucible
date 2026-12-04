@@ -115,14 +115,16 @@ To fix it, take the dependency as a constructor parameter inside a registered cl
 CRU006: boot requires literal load globs.
 CRU006: boot requires a literal load property.
 CRU006: A spread or computed key after load can replace its literal globs.
-CRU006: load must be an array of string literals.
-CRU006: load entry must be a string literal.
+CRU006: load must be an array literal.
+CRU006: load entry must be a string literal or a spread of an as const string tuple.
+CRU006: load spread must name a const array of string literals declared as const.
 CRU006: Cannot load the running compiler's Rojo resolver or project mapping.
 CRU006: load prefix maps to more than one Rojo folder.
 CRU006: load prefix is outside the Rojo mapping.
+CRU006: load glob matches no module.
 ```
 
-`boot` takes an object literal with a `load` property whose value is an array literal of string literals. The compiler resolves each glob's folder through the Rojo project at compile time. The last three messages mean it could not load the Rojo project, or the folder maps to no instance or to more than one. `crucible docs boot` describes the globs, the Rojo mapping and the Rojo project.
+`boot` takes an object literal with a `load` property. Use an array literal with string literals or spreads of tuples declared with `const` and initialized with `[...] as const`. The compiler resolves each glob's folder through the Rojo project at compile time and checks that every glob matches a module. `crucible docs boot` describes the globs and the Rojo mapping.
 
 ## CRU007
 
@@ -332,7 +334,8 @@ These reasons apply to every declaration:
 - `a field of type undefined carries no information; remove it`
 - `recursive payload type`
 - `nonfinite literal`
-- `conflicting widths`, `only numeric width intersections are supported`, and `only a Crucible width brand may intersect number; this brand is foreign`, for number intersections other than one of Crucible's width types
+- `conflicting widths` and `only a Crucible width brand may intersect number; this brand is foreign`, for number intersections other than one of Crucible's width types
+- `only plain object intersections and numeric width brands are supported`, for other intersections
 - `Roblox datatype not supported in v1`, for a Roblox datatype other than `Vector3`, `Color3`, `CFrame` and Instance classes
 - `collection elements and map values cannot admit undefined`, for an array, set or map element that admits `undefined`. A map value in a replicated value, a store, a profile message or a config may admit it.
 - `tuples must be fixed length with no optional or rest elements`

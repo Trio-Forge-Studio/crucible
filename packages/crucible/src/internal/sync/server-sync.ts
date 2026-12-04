@@ -519,7 +519,11 @@ export function installServerSync(send: FrameSender) {
 	sender = send;
 	if (installed) return;
 	installed = true;
-	define(ServerSync, { kind: "subsystem", id: "Crucible.ServerSync" as TypeId, deps: [], provides: [] }, true);
+	define(
+		ServerSync,
+		{ kind: "subsystem", id: "Crucible.ServerSync" as TypeId, name: "ServerSync", deps: [], provides: [] },
+		true,
+	);
 }
 
 useSyncCheck(checkCharmSync);
