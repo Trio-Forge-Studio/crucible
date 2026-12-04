@@ -6,7 +6,11 @@ Game code is classes. A class that extends `Subsystem` is a Subsystem. `boot` co
 
 A registered class is named, declared at the top level of its module, has no type parameters and has a public constructor. Code never calls `new` on one. `new` outside Crucible throws `constructed outside Crucible`. `crucible docs diagnostics` lists the compile errors for each rule on this page.
 
+Both Subsystems and behaviours have a protected, read-only `this.log`. Its source is the class name. See [Logging](logging.md) for log levels and sinks.
+
 ## Write a Subsystem
+
+Save this example as `round.hot.ts` because `update` runs every frame.
 
 ```ts
 import { Subsystem } from "@trioforge/crucible";
@@ -39,6 +43,8 @@ Hooks are `protected override` methods. Override only the hooks you need. A Subs
 
 A behaviour's first type argument is its CollectionService tag, one string literal. The second is the instance class it accepts, or a union of classes, and defaults to `Instance`. `this.instance` is the tagged instance.
 
+Save this example as `spinner.hot.ts`.
+
 ```ts
 import { attribute, CrucibleBehaviour } from "@trioforge/crucible";
 
@@ -47,11 +53,11 @@ export class Spinner extends CrucibleBehaviour<"Spinner", BasePart> {
 	private readonly label = attribute<string>();
 
 	protected override onEnable() {
-		print(`${this.label} spins at ${this.speed}`);
+		print(`${this.label()} spins at ${this.speed()}`);
 	}
 
 	protected override update(dt: number) {
-		this.instance.CFrame = this.instance.CFrame.mul(CFrame.Angles(0, math.rad(this.speed * dt), 0));
+		this.instance.CFrame = this.instance.CFrame.mul(CFrame.Angles(0, math.rad(this.speed() * dt), 0));
 	}
 }
 ```
@@ -62,9 +68,11 @@ An instance of the wrong class is never bound, and Crucible warns once.
 
 ### Attributes
 
-`attribute()` reads an instance attribute into a field. The attribute's name is the field name with its first letter in upper case, so `speed` reads `Speed`. `attribute(90)` is optional and takes `90` when the attribute is missing as the behaviour is built. `attribute<string>()` is required. A field can be `string`, `number`, `boolean`, `Vector3`, `Color3`, a literal, or a union of them.
+`attribute()` creates a read-only getter for an instance attribute. Call the field to read it, as in `this.speed()`. The attribute's name is the field name with its first letter in upper case, so `speed` reads `Speed`. `attribute(90)` reads `90` whenever the optional attribute is missing. `attribute<string>()` requires the attribute. A getter can return a `string`, `number`, `boolean`, `Vector3`, `Color3`, a literal, or a union of them.
 
-A required attribute that is missing, or any attribute of the wrong type, keeps the instance unbound and logs a warning. Fixing the attribute binds it. When a bound behaviour's attribute changes, the field takes the new value. A write of the wrong type keeps the last valid value and warns. Removing a required attribute counts as a write of the wrong type. Removing an optional attribute sets the field to `undefined`, not to its fallback, so read an optional field with `??` when the attribute can be removed at run time.
+A missing required attribute or a value of the wrong type keeps the instance unbound and logs a warning. Fixing the attribute binds the instance. After binding, an invalid write or removal of a required attribute keeps the last valid value and logs a warning. Removing an optional attribute restores its fallback.
+
+Attribute getters track changes in Charm. Pass a getter to `watch(this.speed, onChange)` to run an owned callback when the value changes.
 
 ### Find, enable and remove a behaviour
 
@@ -89,6 +97,8 @@ A required attribute that is missing, or any attribute of the wrong type, keeps 
 | `onShutdown` | Server | No | Once, when the server closes | Yes |
 
 A Subsystem has no `onEnable`, `onDisable` or `onDestroy`, so Crucible never calls them on one. `preRender` and `renderPriority` need a client class, and `onShutdown` needs a server class. A method whose name is one typo from a hook name fails the build with CRU009, as `crucible docs diagnostics` describes. Hooks must be synchronous. An `async` hook fails with CRU012.
+
+Put classes that define `update`, `fixedUpdate`, `lateUpdate`, or `preRender` in a `.hot.ts` or `.hot.tsx` file. The compiler checks frame hooks and functions in hot files for operations that allocate in Luau. Prepare tables and closures at module load, in field initializers, or in a cold hook such as `awake`. See [CRU043 and CRU044](diagnostics.md#cru043) for the naming and allocation rules.
 
 ## Order
 
@@ -171,6 +181,28 @@ A parameter can name:
 
 A behaviour's constructor can take Subsystems and `All<T>` in the same way. A parameter cannot be optional, have a default value or be a rest parameter. A concrete behaviour class cannot be a parameter, because many instances of it can exist. Take `All<Spinner>`, or call `Spinner.get(instance)`.
 
+### Instance fields
+
+Initialize an instance field directly with `inject<T>()` to declare the same dependency without a constructor parameter. The same target types and boot checks apply. The field receives its value during construction.
+
+```ts
+import { inject, Subsystem } from "@trioforge/crucible";
+
+export class Scores extends Subsystem {
+	public readonly ready = true;
+}
+
+export class Leaderboard extends Subsystem {
+	private readonly scores = inject<Scores>();
+
+	protected override awake() {
+		assert(this.scores.ready);
+	}
+}
+```
+
+Subsystems and behaviours inherit field dependencies from their abstract bases. Crucible records constructor parameters first, then injected fields from the base class to the derived class, in declaration order within each class.
+
 ### All
 
 `All<T>` holds the enabled objects that provide `T`. An object joins after its `onEnable` returns and leaves before its `onDisable` runs, or when it faults.
@@ -185,6 +217,14 @@ export class Course extends Subsystem {
 		super();
 	}
 
+	public hasCheckpoint(part: BasePart) {
+		return this.checkpoints.some((checkpoint) => checkpoint.instance === part);
+	}
+
+	public checkpointNames() {
+		return this.checkpoints.values().map((checkpoint) => checkpoint.instance.Name);
+	}
+
 	protected override start() {
 		print(`${this.checkpoints.size()} checkpoints`);
 		this.checkpoints.observe(
@@ -195,11 +235,13 @@ export class Course extends Subsystem {
 }
 ```
 
-`size()`, `has(item)`, `first()` and `forEach(visit)` read the set now. `observe(added, removed)` calls `added` for every current member and every later one, calls `removed` when one leaves, and returns a function that stops it. A subscription made from a hook ends with its object. Callbacks passed to `forEach` and `observe` must not yield or throw. A failure is logged and faults no object.
+`size()`, `has(item)` and `first()` read the set now. `values()` returns a fresh array in the order members joined. `some(test)` visits members in that order and stops at the first match. It returns `false` for an empty set or when nothing matches. The predicate runs in the caller's scope, so errors reach the caller and any rules on yielding still apply.
+
+`forEach(visit)` visits current members in join order. `observe(added, removed)` calls `added` for every current member and every later one, calls `removed` when one leaves, and returns a function that stops it. A subscription made from a hook ends with its object. Crucible runs each callback passed to `forEach` or `observe` in its own scope. These callbacks must not yield or throw. Crucible logs a callback failure without faulting an object.
 
 ### inject
 
-`inject<T>()` returns the one Subsystem that provides `T`, and `inject<All<T>>()` returns the set. It is for code outside registered classes, such as a helper module that a hook calls. Inside a Subsystem or a concrete behaviour, `inject` fails the build with CRU005, so take a constructor parameter there.
+`inject<T>()` returns the one Subsystem that provides `T`, and `inject<All<T>>()` returns the set. In a registered class, the call must be the entire initializer of an instance field. A call in a hook body, a static initializer or a larger field expression fails with CRU005. Outside a registered class, a helper module can call `inject` when it runs.
 
 ```ts
 import { inject } from "@trioforge/crucible";
@@ -210,14 +252,14 @@ export function storeReady() {
 }
 ```
 
-`inject<T>()` throws when it runs before boot, when no Subsystem or more than one class provides `T`, when the provider is faulted, and when the provider is not awake yet. Call it from `start` or later.
+Outside construction, `inject<T>()` throws before boot, when no Subsystem or more than one class provides `T`, or when its provider is faulted or has yet to awaken. Call helpers that use it from `start` or later.
 
 ### What boot checks
 
 `boot` checks the dependency graph before it constructs anything. It fails, naming every problem at once, when:
 
-- Nothing provides a parameter's type.
-- More than one class provides a parameter's type.
+- Nothing provides a dependency's type.
+- More than one class provides a dependency's type.
 - Only behaviours provide it. Take `All<T>` or call `get` instead.
 - Subsystems depend on each other in a cycle. The error reads `dependency cycle A -> B -> A; break it with All<T>`.
 - A class is registered twice.

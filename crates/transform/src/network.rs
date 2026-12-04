@@ -755,12 +755,12 @@ impl Walk<'_, '_> {
         if flags.intersects(TypeFlags::Union) {
             return self.union(l, t, location, context, depth);
         }
-        let flat = state && self.plain_intersection(t);
-        if flags.intersects(TypeFlags::Intersection) && !flat {
+        let object_intersection = self.plain_intersection(t);
+        if flags.intersects(TypeFlags::Intersection) && !object_intersection {
             let reason = if t.types().iter().any(|p| p.flags().intersects(TypeFlags::NumberLike)) {
                 "only a Crucible width brand may intersect number; this brand is foreign"
             } else {
-                "only numeric width intersections are supported"
+                "only plain object intersections and numeric width brands are supported"
             };
             return self.fail(l, location, reason);
         }
@@ -813,7 +813,7 @@ impl Walk<'_, '_> {
             }
             None => {}
         }
-        if flags.intersects(TypeFlags::Object) || flat {
+        if flags.intersects(TypeFlags::Object) || object_intersection {
             let indices = self.cx.index_infos_of_type(t);
             if let [index] = indices[..]
                 && index.key.flags().intersects(TypeFlags::String)
@@ -1013,7 +1013,6 @@ impl Walk<'_, '_> {
     }
 
     fn union(&mut self, l: &mut Lowering, t: Type, location: &str, context: Context, depth: u32) -> Schema {
-        let state = l.spec.position != Position::Payload;
         let parts = t.types();
         let missing = parts.iter().any(|p| p.flags().intersects(TypeFlags::Undefined));
         let context = Context { nilable: context.nilable || missing, path: false, ..context };
@@ -1042,7 +1041,7 @@ impl Walk<'_, '_> {
                 classes.push(class);
                 continue;
             }
-            let object = (part.flags().intersects(TypeFlags::Object) || (state && self.plain_intersection(part)))
+            let object = (part.flags().intersects(TypeFlags::Object) || self.plain_intersection(part))
                 && engine.is_none()
                 && self.collection(part).is_none()
                 && self.cx.index_infos_of_type(part).is_empty()

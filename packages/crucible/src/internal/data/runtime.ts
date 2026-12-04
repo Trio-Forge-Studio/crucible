@@ -702,5 +702,11 @@ let installed = false;
 export function installDataRuntime() {
 	if (installed) return;
 	installed = true;
-	define(DataRuntime, { kind: "subsystem", id: "Crucible.DataRuntime" as TypeId, deps: [], provides: [] });
+	define(DataRuntime, {
+		kind: "subsystem",
+		id: "Crucible.DataRuntime" as TypeId,
+		name: "DataRuntime",
+		deps: [],
+		provides: [],
+	});
 }

@@ -304,7 +304,18 @@ return {
 		w.log:info("before boot")
 		spec.eq(w.e.gameLogs[1].message, "before boot", "module log")
 		local sample = require("./lib/sample-world").new()
+		local multiplierSources = {}
+		local logging = sample.server.graph.module("logging").Logging
+		local subscription = logging:addSink({
+			write = function(record)
+				if record.template == "coin multiplier {multiplier}" then
+					table.insert(multiplierSources, record.source)
+				end
+			end,
+		})
 		sample:bootServer()
+		subscription:disconnect()
+		spec.list(multiplierSources, { "Wallet" }, "the booted subsystem logs under its class name")
 		for index, level in { "game debug", "game info", "game warn", "deliberate game error" } do
 			spec.has(sample.server.engine.gameLogs[index].message, `S2 {level}`, "sample level before boot")
 		end
@@ -353,5 +364,88 @@ return {
 		spec.eq(#client.e.gameLogs, 1, "client output receives record")
 		server.log:info("server record")
 		spec.eq(received, 1, "server sink receives server record")
+	end,
+	["L14 a class name can exceed the manual logger name limit"] = function()
+		local w = require("./lib/boot-world")()
+		local records = {}
+		w.graph.module("logging").Logging:addSink({
+			write = function(record)
+				table.insert(records, record)
+			end,
+		})
+		local name = string.rep("A", 257)
+		w.service(name, {
+			awake = function(self)
+				self.log:with({ phase = "awake" }):info("{phase}")
+			end,
+		})
+		w.boot()
+		spec.eq(#records, 1, "one class record")
+		spec.eq(records[1].source, name, "the sink receives the full class name")
+		spec.eq(records[1].context.phase, "awake", "the class logger binds context")
+	end,
+	["L15 bound context is copied and merged at every level"] = function()
+		local w = world()
+		local records = {}
+		w.api.Logging:addSink({
+			write = function(record)
+				table.insert(records, record)
+			end,
+		}, w.api.LogLevel.Debug)
+		local context = { van = "Van1", route = "North" }
+		local parent = w.log:with(context)
+		context.van = "Van2"
+		local log = parent:with({ route = "South", loaded = true })
+		local template = "{van} {route} {loaded}"
+		log:debug(template)
+		log:info(template, { route = "West", loaded = false })
+		log:warn(template, { van = "Van3" })
+		local callerLine = debug.info(1, "l") + 1
+		log:error(template)
+		parent:info("{route}")
+		w.log:info("{van}")
+
+		spec.eq(#records, 6, "all calls reach the sink")
+		for index = 1, 4 do
+			spec.eq(records[index].source, "Delivery.Van", "the bound logger keeps its source")
+			spec.eq(records[index].level, index - 1, "each method keeps its level")
+		end
+		spec.eq(records[1].context.van, "Van1", "binding copies the caller's table")
+		spec.eq(records[1].context.route, "South", "the last binding wins")
+		spec.eq(records[2].context.route, "West", "the call wins")
+		spec.eq(records[2].context.loaded, false, "false overrides true")
+		spec.eq(records[3].context.van, "Van3", "the call overrides the first binding too")
+		spec.eq(records[3].context.route, "South", "the binding keeps fields the call omits")
+		spec.eq(records[4].message, "Van1 South true", "bound fields render after overrides on earlier calls")
+		local firstFrame = records[4].traceback:match("\n*([^\n]+)")
+		spec.has(firstFrame:gsub("\\", "/"), "test/logging:" .. callerLine, "the bound error points to its caller")
+		spec.eq(records[5].message, "North", "the parent retains its original binding")
+		spec.eq(records[6].context.van, nil, "the original logger has no bound fields")
+	end,
+	["L16 disabled calls skip bound context normalization"] = function()
+		local w = world(false)
+		local records = {}
+		w.api.Logging:addSink({
+			write = function(record)
+				table.insert(records, record)
+			end,
+		})
+		local conversions = 0
+		local value = setmetatable({}, {
+			__tostring = function()
+				conversions += 1
+				return tostring(conversions)
+			end,
+		})
+		local log = w.log:with({ value = value })
+		log:debug("{value}")
+		log:info("{value}", { value = "override" })
+		log:info("{value}")
+		log:info("{value}")
+
+		spec.eq(#records, 3, "Debug emits no record")
+		spec.eq(records[1].message, "override", "the call overrides the bound value before normalization")
+		spec.eq(records[2].message, "1", "only emitted values are normalized")
+		spec.eq(records[3].message, "2", "the bound value is normalized for each accepted call")
 	end,
 }

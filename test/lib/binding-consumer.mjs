@@ -40,18 +40,23 @@ try {
 			include: ["src"],
 		}),
 	);
-	const source = `import { CrucibleBehaviour, type BehaviourClass } from "@trioforge/crucible";
-import { attribute } from "@trioforge/crucible";
+	const source = `import { attribute, CrucibleBehaviour, inject, Subsystem, type BehaviourClass } from "@trioforge/crucible";
+export class LockerDefaults extends Subsystem { readonly speed = 30; }
 export abstract class TriggerZone<Tag extends string> extends CrucibleBehaviour<Tag, Model> {
-	readonly speed = attribute<number>(30);
-	readonly seen = this.speed;
+	readonly defaults = inject<LockerDefaults>();
+	readonly speed = attribute<number>(this.defaults.speed);
+	readonly seen = this.speed();
 	protected override update(_dt: number): void {}
 }
-export class LockerZone extends TriggerZone<"Locker"> {}
+export class LockerZone extends TriggerZone<"Locker"> {
+	protected override awake(): void {
+		this.log.with({ speed: this.speed(), fallback: this.defaults.speed }).info("locker speed {speed}, fallback {fallback}");
+	}
+}
 export const concrete: BehaviourClass<LockerZone> = LockerZone;
 export function lookup(instance: Instance): LockerZone | undefined { return LockerZone.get(instance); }
 `;
-	fs.writeFileSync(path.join(scratch, "src/index.ts"), source);
+	fs.writeFileSync(path.join(scratch, "src/index.hot.ts"), source);
 	fs.writeFileSync(
 		path.join(scratch, "default.project.json"),
 		JSON.stringify({
@@ -80,10 +85,10 @@ export function lookup(instance: Instance): LockerZone | undefined { return Lock
 	const result = spawnSync(process.execPath, cli, { cwd: repo, encoding: "utf8" });
 	assert.equal(result.status, 0, result.stdout + result.stderr);
 	fs.mkdirSync(path.join(repo, "build"), { recursive: true });
-	fs.copyFileSync(path.join(scratch, "out/init.luau"), path.join(repo, "build/binding-usage.luau"));
+	fs.copyFileSync(path.join(scratch, "out/index.hot.luau"), path.join(repo, "build/binding-usage.luau"));
 	for (const name of ["get", "refresh", "accepts", "renderPriority", "tag", "instance"]) {
 		fs.writeFileSync(
-			path.join(scratch, "src/index.ts"),
+			path.join(scratch, "src/index.hot.ts"),
 			source + `\nexport class Bad extends CrucibleBehaviour<"Bad"> { ${name}(): void {} }\n`,
 		);
 		const bad = spawnSync(process.execPath, cli, { cwd: repo, encoding: "utf8" });

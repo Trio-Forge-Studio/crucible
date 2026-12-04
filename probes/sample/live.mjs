@@ -182,7 +182,7 @@ try {
 
 	await call("start_stop_play", { is_start: true });
 	if (!(await waitFor(/S2 server booted/, 90000))) throw Error("Server did not boot");
-	const configured = await waitFor(/\[Sample\.Wallet\] coin multiplier 2/, 60000);
+	const configured = await waitFor(/\[Wallet\] coin multiplier 2/, 60000);
 	identity.configApplied = configured;
 	if (!configured) identity.errors.push("The GlobalEvent multiplier of 2 never reached the server effect");
 	const readings = await playFlow({ luau, call, waitFor }, { runId, presses: PRESSES, expectedGain: EXPECTED_GAIN });

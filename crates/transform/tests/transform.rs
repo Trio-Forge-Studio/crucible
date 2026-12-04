@@ -148,6 +148,22 @@ fn registration_payloads_inherited_deps_tags_attributes_provides_and_symbol_iden
 }
 
 #[test]
+fn registration_uses_the_declared_class_name() {
+    let game = Game::new();
+    game.main(&format!("{HEADER}export class Named extends Subsystem {{}}"));
+    let luau = game.luau("server/main.luau");
+    has(
+        &luau,
+        "__crucible.defineClass(Named, {\n\tkind = \"subsystem\",\n\tid = \"fixture-game/server/main:Named\",\n\tname = \"Named\",",
+    );
+
+    game.main(&format!("{HEADER}export default class DefaultExport extends Subsystem {{}}"));
+    let facts = game.facts();
+    let registered = classes(&facts, "src/server/main.ts");
+    assert_eq!(class(&registered, "default").name.as_ref(), "DefaultExport");
+}
+
+#[test]
 fn diagnostic_probes_and_clean_controls_use_exact_source_lines() {
     let game = Game::new();
     let probes = [
@@ -157,6 +173,7 @@ fn diagnostic_probes_and_clean_controls_use_exact_source_lines() {
         ("CRU006", "boot({load: [\"outside/**/*.ts\"]});"),
         ("CRU006", "boot({load: [\"src/server/*Store.ts\"]});"),
         ("CRU007", "export class Bad extends CrucibleBehaviour<\"Bad\"> { field = attribute<never>({} as never); }"),
+        ("CRU007", "export class Bad extends CrucibleBehaviour<\"Bad\"> { field: unknown = attribute(1); }"),
         ("CRU015", "const bad = attribute(1);"),
     ];
     for (i, (_, text)) in probes.iter().enumerate() {
@@ -853,6 +870,89 @@ fn the_positive_fixture_compiles_to_luau_and_hidden_collections_resolve() {
 }
 
 #[test]
+fn field_dependencies_follow_constructor_parameters_and_inherited_fields() {
+    let game = Game::new();
+    game.write(
+        "src/server/base.ts",
+        r#"
+import { inject, Subsystem } from "@trioforge/crucible";
+export interface BaseFirst { first(): void; }
+export interface BaseSecond { second(): void; }
+export abstract class Base extends Subsystem {
+    private readonly first = inject<BaseFirst>();
+    private readonly second = inject<BaseSecond>();
+}
+"#,
+    );
+    game.main(
+        r#"
+import { inject, type All } from "@trioforge/crucible";
+import { Base } from "./base";
+interface Param { param(): void; }
+interface One { one(): void; }
+interface Many { many(): void; }
+export class First extends Base {
+    private readonly one = inject<One>();
+    private readonly many = inject<All<Many>>();
+    constructor(private readonly param: Param) { super(); }
+}
+export class Second extends Base {
+    private readonly many = inject<All<Many>>();
+}
+"#,
+    );
+    let classes = classes(&game.facts(), "src/server/main.ts");
+    let first = Dependency::One("fixture-game/server/base:BaseFirst".into());
+    let second = Dependency::One("fixture-game/server/base:BaseSecond".into());
+    let many = Dependency::All(id("Many"));
+    assert_eq!(
+        class(&classes, "First").deps,
+        [Dependency::One(id("Param")), first.clone(), second.clone(), Dependency::One(id("One")), many.clone()]
+    );
+    assert_eq!(class(&classes, "Second").deps, [first, second, many]);
+    let luau = game.luau("server/main.luau");
+    has(
+        &luau,
+        "deps = { \"fixture-game/server/main:Param\", \"fixture-game/server/base:BaseFirst\", \"fixture-game/server/base:BaseSecond\", \"fixture-game/server/main:One\", {\n\t\tall = \"fixture-game/server/main:Many\",\n\t} },",
+    );
+    has(&luau, "self.one = __crucible.resolveField(2)");
+    has(&luau, "self.many = __crucible.resolveField(3)");
+    has(&luau, "fieldStart = 1");
+    has(&luau, "fieldStart = 0");
+    let base = game.luau("server/base.luau");
+    has(&base, "self.first = __crucible.resolveField(0)");
+    has(&base, "self.second = __crucible.resolveField(1)");
+}
+
+#[test]
+fn rejected_field_dependencies_are_reported_once_even_when_inherited() {
+    let game = Game::new();
+    game.main(
+        r#"import { CrucibleBehaviour, inject, Subsystem, type All } from "@trioforge/crucible";
+class ConcreteBehaviour extends CrucibleBehaviour<"Concrete"> {}
+interface Generic<T> { value: T; }
+abstract class Base extends Subsystem {
+    private readonly invalid = inject<ConcreteBehaviour>();
+    private readonly missing = inject();
+    private readonly structural = inject<{ value: string }>();
+    private readonly generic = inject<All<Generic<string>>>();
+}
+export class First extends Base {}
+export class Second extends Base {}
+"#,
+    );
+    assert_eq!(
+        game.found(),
+        [
+            "CRU001@src/server/main.ts:5",
+            "CRU005@src/server/main.ts:6",
+            "CRU005@src/server/main.ts:7",
+            "CRU014@src/server/main.ts:8"
+        ]
+    );
+}
+
+#[test]
 fn exact_line_diagnostics_and_reviewer_bypasses() {
     let prefix = "import { Subsystem, CrucibleBehaviour, inject, type All } from \"@trioforge/crucible\";\n";
     let cases = [
@@ -870,7 +970,19 @@ fn exact_line_diagnostics_and_reviewer_bypasses() {
             "CRU014",
             "interface H<T> { value: T; }\nexport abstract class Openable<Tag extends string> extends CrucibleBehaviour<Tag, Model> {}\nexport abstract class B<Tag extends string> extends Openable<Tag> implements H<number> { value = 1; }\nexport class Door extends B<\"Door\"> {}",
         ),
-        ("CRU005", "export class Bad extends Subsystem { field = inject<Subsystem>(); }"),
+        ("CRU001", "export class Bad extends Subsystem { field = inject<Subsystem>(); }"),
+        (
+            "CRU005",
+            "interface Store { value: number; }\nexport class Bad extends Subsystem { protected override awake() { inject<Store>(); } }",
+        ),
+        (
+            "CRU005",
+            "interface Store { value: number; }\nexport class Bad extends Subsystem { static field = inject<Store>(); }",
+        ),
+        (
+            "CRU005",
+            "interface Store { value: number; }\nexport class Bad extends Subsystem { field = inject<Store>() ?? { value: 0 }; }",
+        ),
         ("CRU005", "export const bad = inject();"),
         ("CRU009", "export class Bad extends Subsystem { onInit() {} }"),
         ("CRU009", "export class Bad extends Subsystem { Update() {} }"),
@@ -953,7 +1065,7 @@ fn exact_line_diagnostics_and_reviewer_bypasses() {
     }
 
     let control = Game::new();
-    control.main(&format!("{prefix}interface Plain {{ value: string; }}\nexport const one = inject<Plain>();\nexport let all: All<Plain>;\nexport class Clean extends Subsystem {{ protected override update() {{}} helper() {{}} upXXte() {{}} }}\nexport class CleanBehaviour extends CrucibleBehaviour<\"Clean\", Model> {{ Remove() {{}} isEnable() {{}} }}"));
+    control.write("src/server/main.hot.ts", &format!("{prefix}interface Plain {{ value: string; }}\nexport const one = inject<Plain>();\nexport let all: All<Plain>;\nexport class Clean extends Subsystem {{ protected override update() {{}} helper() {{}} upXXte() {{}} }}\nexport class CleanBehaviour extends CrucibleBehaviour<\"Clean\", Model> {{ Remove() {{}} isEnable() {{}} }}"));
     assert_eq!(control.found(), Vec::<String>::new());
 }
 
@@ -1013,13 +1125,16 @@ fn both_hooks(class: &str) -> String {
 fn folder_sides_ignore_directories_above_the_package() {
     for rootless in [false, true] {
         let game = Game::new();
-        game.write("src/unmarked.ts", &both_hooks("Unmarked")).main("");
+        game.write("src/unmarked.hot.ts", &both_hooks("Unmarked")).main("");
         if rootless {
             game.config(|c| {
                 c["compilerOptions"].as_object_mut().unwrap().remove("rootDir");
             });
         }
-        assert_eq!(game.found_in("src/unmarked.ts"), ["CRU011@src/unmarked.ts:2", "CRU016@src/unmarked.ts:2"]);
+        assert_eq!(
+            game.found_in("src/unmarked.hot.ts"),
+            ["CRU011@src/unmarked.hot.ts:2", "CRU016@src/unmarked.hot.ts:2"]
+        );
     }
 }
 
@@ -1034,7 +1149,7 @@ fn folder_sides_preserve_side_named_source_roots() {
                 (false, "client") => "protected override preRender() {}",
                 (false, _) => "protected override update() {}",
             };
-            let file = format!("src/{folder}/root-side.ts");
+            let file = format!("src/{folder}/root-side.hot.ts");
             game.write(&file, &format!("import {{ Subsystem }} from \"@trioforge/crucible\";\nexport class RootSide extends Subsystem {{ {members} }}"));
             game.config(|c| {
                 c["compilerOptions"]["rootDir"] = json!(format!("src/{folder}"));
@@ -1058,12 +1173,12 @@ fn folder_sides_include_inherited_members_and_the_nearest_segment() {
     let prefix = "import { Subsystem } from \"@trioforge/crucible\";\n";
     for folder in ["client", "server", "shared", "server/client", "client/shared"] {
         game.write(
-            &format!("src/{folder}/side.ts"),
+            &format!("src/{folder}/side.hot.ts"),
             &format!("{prefix}export abstract class Base extends Subsystem {{ protected override preRender() {{}} static override renderPriority = 1; protected override onShutdown() {{}} }}"),
         );
     }
     game.write(
-        "src/client/base.ts",
+        "src/client/base.hot.ts",
         &format!("{prefix}export abstract class Foreign extends Subsystem {{ protected override preRender() {{}} }}"),
     );
     game.write(
@@ -1080,16 +1195,16 @@ fn folder_sides_include_inherited_members_and_the_nearest_segment() {
         ("shared", "protected override update() {}"),
     ] {
         game.write(
-            &format!("src/{folder}/clean.ts"),
+            &format!("src/{folder}/clean.hot.ts"),
             &format!("{prefix}export class Clean extends Subsystem {{ {member} }}"),
         );
     }
-    game.main("import { Foreign } from \"../client/base\";\nexport class Derived extends Foreign {}");
+    game.main("import { Foreign } from \"../client/base.hot\";\nexport class Derived extends Foreign {}");
     let found = game.found();
     assert!(!found.iter().any(|f| f.contains("clean.ts")), "{found:?}");
     assert!(found.contains(&"CRU016@src/client/inherited.ts:2".to_owned()), "{found:?}");
     for folder in ["client", "server", "shared", "server/client", "client/shared"] {
-        let file = format!("src/{folder}/side.ts");
+        let file = format!("src/{folder}/side.hot.ts");
         let side = folder.rsplit('/').next().unwrap();
         assert_eq!(found.iter().any(|f| f.starts_with("CRU011") && f.contains(&file)), side != "client", "{file}");
         assert_eq!(found.iter().any(|f| f.starts_with("CRU016") && f.contains(&file)), side != "server", "{file}");
@@ -1100,7 +1215,7 @@ fn folder_sides_include_inherited_members_and_the_nearest_segment() {
 #[test]
 fn every_rule_reports_together_without_a_panic() {
     let game = Game::new();
-    game.main("import { Subsystem, inject } from \"@trioforge/crucible\";\nimport \"@trioforge/crucible/emit\";\ninterface Promise<T> { value: T; }\ninterface Generic<T = string> { value: T; }\nexport class Concrete extends Subsystem { protected override preRender() {} onInit() {} field = inject<Subsystem>(); protected override start(): Promise<void> | undefined { return undefined; } }\nconst Alias = Concrete;\nexport class Derived extends Alias implements Generic { value = \"value\"; }");
+    game.main("import { Subsystem, inject } from \"@trioforge/crucible\";\nimport \"@trioforge/crucible/emit\";\ninterface Promise<T> { value: T; }\ninterface Generic<T = string> { value: T; }\nexport class Concrete extends Subsystem { protected override preRender() {} onInit() {} static field = inject<Subsystem>(); protected override start(): Promise<void> | undefined { return undefined; } }\nconst Alias = Concrete;\nexport class Derived extends Alias implements Generic { value = \"value\"; }");
     game.write("src/client/negative.ts", "import { Subsystem } from \"@trioforge/crucible\"; export class Bad extends Subsystem { protected override onShutdown() {} }");
     let Err(Failure::Crucible(diagnostics)) = game.try_compile() else {
         panic!("the rules fail the compile");
@@ -1122,8 +1237,10 @@ fn constructor_collections_share_generic_validation() {
 fn attribute_reads_keep_their_types_and_checks_use_dot_calls() {
     let game = Game::new();
     game.write("src/server/attribute-types.ts", "export type Tint = Color3;");
-    game.main("import { attribute, CrucibleBehaviour } from \"@trioforge/crucible\";\nimport type { Tint } from \"./attribute-types\";\nexport class Van extends CrucibleBehaviour<\"Van\", Model> {\n readonly fleetId = attribute<string>();\n readonly maxSpeed = attribute(30);\n readonly label = attribute<string | undefined>(undefined);\n readonly tint: Tint = attribute(new Color3());\n readonly accent = attribute<Tint>(new Color3());\n readonly offset = attribute(new Vector3());\n readonly mode = attribute<\"walk\" | \"drive\">(\"walk\");\n protected override fixedUpdate(step: number) {\n  const root = this.instance.PrimaryPart;\n  if (root === undefined) return;\n  const velocity = root.AssemblyLinearVelocity;\n  if (velocity.Magnitude > this.maxSpeed) root.AssemblyLinearVelocity = velocity.Unit.mul(this.maxSpeed);\n  print(this.fleetId + \"-\", this.fleetId.size(), this.fleetId.sub(1, 2), this.label ?? \"none\", this.tint.R, this.accent.R, this.offset.Magnitude, step);\n }\n}");
-    let luau = game.luau("server/main.luau");
+    game.write("src/server/main.hot.ts", "import { attribute, CrucibleBehaviour, type Attribute } from \"@trioforge/crucible\";\nimport type { Tint } from \"./attribute-types\";\nexport class Van extends CrucibleBehaviour<\"Van\", Model> {\n readonly fleetId = attribute<string>();\n readonly maxSpeed = attribute(30);\n readonly label = attribute<string | undefined>(undefined);\n readonly tint: Attribute<Tint> = attribute(new Color3());\n readonly accent = attribute<Tint>(new Color3());\n readonly offset = attribute(new Vector3());\n readonly mode = attribute<\"walk\" | \"drive\">(\"walk\");\n protected override fixedUpdate(step: number) {\n  const root = this.instance.PrimaryPart;\n  if (root === undefined) return;\n  const velocity = root.AssemblyLinearVelocity;\n  if (velocity.Magnitude > this.maxSpeed()) root.AssemblyLinearVelocity = velocity.Unit.mul(this.maxSpeed());\n  print(this.fleetId(), this.fleetId().size(), this.fleetId().sub(1, 2), this.label() ?? \"none\", this.tint().R, this.accent().R, this.offset().Magnitude, step);\n }\n}");
+    let luau = game.luau("server/main.hot.luau");
+    has(&luau, "self.maxSpeed()");
+    has(&luau, "self.fleetId()");
     for part in ["__crucible.t.optional(", "__crucible.t.literal(", "__crucible.t.union("] {
         has(&luau, part);
     }
@@ -1205,38 +1322,39 @@ fn package_sides_follow_the_nearest_folder_under_the_package() {
             if mode.name == "rootDirsWide" {
                 game.write("generated/keep.ts", "export const keep = 1;\n");
             }
-            game.write("src/unmarked.ts", &both_hooks("U"));
+            game.write("src/unmarked.hot.ts", &both_hooks("U"));
             game.write("src/server/s.ts", shutdown);
-            game.write("src/client/c.ts", render);
-            game.write("src/server/x.ts", &render.replace("class C", "class X"));
+            game.write("src/client/c.hot.ts", render);
+            game.write("src/server/x.hot.ts", &render.replace("class C", "class X"));
             game.write("src/client/y.ts", &shutdown.replace("class S", "class Y"));
             assert_eq!(
                 game.found(),
                 [
                     "CRU016@src/client/y.ts:2",
-                    "CRU011@src/server/x.ts:2",
-                    "CRU011@src/unmarked.ts:2",
-                    "CRU016@src/unmarked.ts:2",
+                    "CRU011@src/server/x.hot.ts:2",
+                    "CRU011@src/unmarked.hot.ts:2",
+                    "CRU016@src/unmarked.hot.ts:2",
                 ],
                 "{ancestor}/{}",
                 mode.name
             );
         }
     }
-    let server_files =
-        || vec![("src/server/s.ts", shutdown.to_owned()), ("src/server/x.ts", render.replace("class C", "class X"))];
+    let server_files = || {
+        vec![("src/server/s.ts", shutdown.to_owned()), ("src/server/x.hot.ts", render.replace("class C", "class X"))]
+    };
     let cases = [
         SideCase {
             ancestor: "client",
             root_dirs: None,
             files: server_files(),
-            expected: vec!["CRU011@src/server/x.ts:2"],
+            expected: vec!["CRU011@src/server/x.hot.ts:2"],
         },
         SideCase {
             ancestor: "server",
             root_dirs: None,
             files: vec![
-                ("src/client/c.ts", render.to_owned()),
+                ("src/client/c.hot.ts", render.to_owned()),
                 ("src/client/y.ts", shutdown.replace("class S", "class Y")),
             ],
             expected: vec!["CRU016@src/client/y.ts:2"],
@@ -1245,12 +1363,15 @@ fn package_sides_follow_the_nearest_folder_under_the_package() {
             ancestor: "client",
             root_dirs: Some(json!(["src/server"])),
             files: server_files(),
-            expected: vec!["CRU011@src/server/x.ts:2"],
+            expected: vec!["CRU011@src/server/x.hot.ts:2"],
         },
         SideCase {
             ancestor: "server",
             root_dirs: None,
-            files: vec![("src/server/client/a.ts", render.to_owned()), ("src/client/server/b.ts", shutdown.to_owned())],
+            files: vec![
+                ("src/server/client/a.hot.ts", render.to_owned()),
+                ("src/client/server/b.ts", shutdown.to_owned()),
+            ],
             expected: vec![],
         },
     ];
@@ -1273,9 +1394,9 @@ fn package_sides_follow_the_nearest_folder_under_the_package() {
 fn package_sides_follow_layouts_where_the_tsconfig_moves() {
     let combat = |game: &Game| {
         game.write("src/server/combat/main.ts", "import { Subsystem } from \"@trioforge/crucible\";\nexport class S extends Subsystem { protected override onShutdown() {} }");
-        game.write("src/server/combat/r.ts", "import { Subsystem } from \"@trioforge/crucible\";\nexport class R extends Subsystem { protected override preRender() {} }");
+        game.write("src/server/combat/r.hot.ts", "import { Subsystem } from \"@trioforge/crucible\";\nexport class R extends Subsystem { protected override preRender() {} }");
     };
-    let expected = ["CRU011@src/server/combat/r.ts:2"];
+    let expected = ["CRU011@src/server/combat/r.hot.ts:2"];
 
     let nested = Game::under("plain");
     combat(&nested);
@@ -1317,14 +1438,18 @@ fn package_sides_stop_at_a_nested_package() {
     for folder in ["client", "server", "shared"] {
         for root in [".", "src"] {
             let game = Game::under(folder);
-            game.write("src/unmarked.ts", &both_hooks("U"));
+            game.write("src/unmarked.hot.ts", &both_hooks("U"));
             if root == "src" {
                 game.json("src/package.json", &json!({ "name": "nested-game" }));
             }
-            assert_eq!(game.found(), ["CRU011@src/unmarked.ts:2", "CRU016@src/unmarked.ts:2"], "{folder} {root}");
+            assert_eq!(
+                game.found(),
+                ["CRU011@src/unmarked.hot.ts:2", "CRU016@src/unmarked.hot.ts:2"],
+                "{folder} {root}"
+            );
         }
         let game = Game::under("plain");
-        let file = format!("src/{folder}/main.ts");
+        let file = format!("src/{folder}/main.hot.ts");
         game.write(
             &file,
             "import { Subsystem } from \"@trioforge/crucible\";\nexport abstract class U extends Subsystem { protected override preRender() {} protected override onShutdown() {} }",

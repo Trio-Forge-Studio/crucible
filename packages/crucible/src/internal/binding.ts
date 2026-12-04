@@ -1,9 +1,11 @@
+import { atom } from "@rbxts/charm";
 import { runtimeDiagnostic } from "./diagnostics";
 import type { CrucibleObject } from "../crucible-object";
 import type { EmittedAttribute } from "../emit";
 import { clearClaim, setClaim } from "./construction-claim";
 import { drain, fault, hasEnded, isDraining, isLive, notePairs, request, track } from "./lifecycle";
 import { type Disconnect, type EnginePort } from "./port";
+import { store } from "./reactive/store";
 import { recordOf, type BehaviourRecord, type ClassRecord } from "./registry";
 import { call, CallResult } from "./runner";
 import { Hook, Kind, Phase, Want, type ObjectState } from "./state";
@@ -59,7 +61,7 @@ export function construct(state: ObjectState): CrucibleObject {
 	const [result, value] = call(
 		() => {
 			worker = coroutine.running();
-			setClaim(state);
+			setClaim(state, args);
 			return new record.klass(...(args as unknown as never[]));
 		},
 		undefined,
@@ -150,9 +152,7 @@ export function applyAttribute(state: ObjectState, field: string) {
 	if (record.kind !== Kind.Behaviour || state.instance === undefined || state.attributes === undefined) return;
 	const pair = pairFor(record, state.instance);
 	const [valid, value] = valueFor(pair, field, state);
-	if (!valid) return;
-	state.attributes[field] = value;
-	if (state.object !== undefined) (state.object as Record<string, unknown>)[field] = value;
+	if (valid) store([[state.attributes[field], value]], `${record.id} attribute ${field} changed`);
 }
 function connect(pair: Pair) {
 	if (pair.connections !== undefined) return;
@@ -254,12 +254,12 @@ function evaluate(pair: Pair): ObjectState | undefined {
 		}
 		return undefined;
 	}
-	const attributes: Record<string, unknown> = {};
+	const attributes: NonNullable<ObjectState["attributes"]> = {};
 	let valid = true;
 	for (const [field] of record.attributes ?? new Map<string, EmittedAttribute>()) {
 		const [ok, value] = valueFor(pair, field);
-		if (!ok) valid = false;
-		attributes[field] = value;
+		if (ok) attributes[field] = atom(value);
+		else valid = false;
 	}
 	if (!valid) {
 		pair.rejected = "attributes";

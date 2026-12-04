@@ -51,6 +51,8 @@ Payloads can use booleans, `number`, strings, literal types, `Vector3`, `Color3`
 
 Strings must be valid UTF-8 of at most 65,536 bytes. An Instance in a server-to-client payload can stream out on the client, so declare it `T | undefined`, except a `Player`.
 
+An intersection of plain object types such as `A & B` encodes the combined fields as one object. A mapped tagged union such as `{ [K in keyof M]: { kind: K } & M[K] }[keyof M]` uses the same wire format as the equivalent union written out by hand. Object variants need a shared required property whose literal values distinguish the variants.
+
 ## Limit how often a player sends
 
 `toServer` and `askServer` take a `rate`, the requests per second each player may send, and a `burst`, the most requests a player may send at once. The server checks them before the callback runs, so a player who sends too often cannot make the callback run more often than they allow.

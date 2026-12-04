@@ -10,8 +10,11 @@ pub use declaration::declaration;
 /// Raised by any change a compiled game would notice: a function, parameter, record field, schema builder or check
 /// that is added, removed, renamed, moved or retyped. Version 2 adds the `crucible:experience` handles, which a runtime's
 /// `grant` must read, so a compiler that checks grants by handle never compiles against a runtime that has none. Version 3
-/// passes `toServer` and `askServer` a per-player rate and burst, which an older runtime would ignore.
-pub const VERSION: u32 = 4;
+/// passes `toServer` and `askServer` a per-player rate and burst, which an older runtime would ignore. Version 4 passes
+/// the declared class name to `defineClass` for the class logger. Version 5 returns a reactive getter from `attribute`.
+/// Version 6 adds the `resolveField` function and the `fieldStart` registration field for injected fields.
+/// Version 7 passes an optional rate-limited handler to `receive`.
+pub const VERSION: u32 = 7;
 
 /// The field of the runtime's `package.json` that records the ABI version the runtime implements.
 pub const MANIFEST_FIELD: &str = "crucibleAbi";
@@ -84,6 +87,7 @@ pub const DEFINE_CLASS: Function =
     Function { name: "defineClass", parameters: &[required("klass", PASSED), required("record", "ClassRecord")] };
 pub const RESOLVE: Function = Function { name: "resolve", parameters: &[required("id", STRING)] };
 pub const RESOLVE_ALL: Function = Function { name: "resolveAll", parameters: &[required("id", STRING)] };
+pub const RESOLVE_FIELD: Function = Function { name: "resolveField", parameters: &[required("index", "number")] };
 /// Called with the behaviour, the field's name and the macro's own arguments.
 pub const ATTRIBUTE: Function = Function {
     name: "attribute",
@@ -162,6 +166,7 @@ pub const FUNCTIONS: &[Function] = &[
     DEFINE_CLASS,
     RESOLVE,
     RESOLVE_ALL,
+    RESOLVE_FIELD,
     ATTRIBUTE,
     RECEIVE,
     TO_SERVER,
@@ -242,9 +247,10 @@ pub mod record {
     pub const BEHAVIOUR: &str = "behaviour";
 
     pub const ID: &str = "id";
-    /// The constructor's dependencies in parameter order. Each is a type id, or `{ all = id }` for every class that
-    /// provides one.
+    /// Constructor parameters, then injected fields. Each is a type id or `{ all = id }`.
     pub const DEPS: &str = "deps";
+    /// The number of constructor parameters, omitted when there are no injected fields.
+    pub const FIELD_START: &str = "fieldStart";
     pub const ALL: &str = "all";
     pub const PROVIDES: &str = "provides";
     pub const TAG: &str = "tag";
@@ -257,8 +263,13 @@ pub mod record {
     pub const REQUIRED: &str = "required";
 
     /// Every record's fields after `kind`.
-    pub const CLASS: &[Field] =
-        &[field(ID, STRING), field(DEPS, "readonly Dependency[]"), field(PROVIDES, "readonly string[]")];
+    pub const CLASS: &[Field] = &[
+        field(ID, STRING),
+        field(NAME, STRING),
+        field(DEPS, "readonly Dependency[]"),
+        field(PROVIDES, "readonly string[]"),
+        Field { name: FIELD_START, ty: "number", optional: true },
+    ];
     /// What a behaviour's record adds.
     pub const BEHAVIOUR_FIELDS: &[Field] = &[
         field(TAG, STRING),

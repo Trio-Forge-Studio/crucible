@@ -41,7 +41,7 @@ print(coins()); // 15
 
 `computed(read)` makes a cached value derived from others, `untracked(read)` reads without tracking, and `batch(run)` holds the effects that the writes inside `run` reach until it returns. Charm's documentation describes the rest of its API.
 
-An atom, a computed and a replicated declaration are plain functions of no arguments. A getter that reads them, such as `() => this.open() && !this.locked()`, tracks the same way.
+Atoms, computeds, replicated declarations, and behaviour attribute getters track reads when called with no arguments. A getter that reads them, such as `() => this.open() && !this.locked()`, tracks the same way.
 
 A profile handle reads the same way, with `handle()`, but it is a callable table, not a function. Charm's `computed`, `listen` and `subscribe`, and `useAtom` from `vide-charm`, fail at run time when they are given one, so pass them `() => handle()`. The types do not catch it, because a handle's call signature matches `() => T`. Crucible's `effect` and `watch` call their source themselves, so `watch(handle, onChange)` works.
 
@@ -118,13 +118,13 @@ stop();
 
 ## Ownership
 
-Every effect, watch, scope and cleanup has an owner, found when it is created:
+Every effect, watch, repeating interval, scope and cleanup has an owner, found when it is created:
 
 1. Inside an effect run, a watch's `source` or `onChange`, a scope's setup or a cleanup, the owner is that run or scope.
 2. Otherwise, inside code a Crucible object runs, the owner is that object:
    - while the object's `onEnable` runs, including callbacks it triggers synchronously as that object, the owner is the current enable interval. It ends right after `onDisable` returns, and at destroy or fault;
    - anywhere else, such as the constructor, a field initializer, `awake`, `start`, `onDisable`, a frame hook or a later callback, the owner is the object itself. It ends after `onDestroy`.
-3. Otherwise there is no owner. `effect`, `watch`, `onCleanup` and `own` throw, and `scope` makes a root.
+3. Otherwise there is no owner. `effect`, `watch`, `every`, `onCleanup` and `own` throw, and `scope` makes a root.
 
 So a behaviour builds its reactions in `onEnable` and needs no `onDisable` code to undo them. A pooled behaviour rebuilds them on every enable.
 
@@ -169,6 +169,24 @@ Only Crucible's entry points carry an owner into the callbacks they hand to Char
 - Inside another owner it is a child, and it ends when its owner ends or when it is disposed, whichever comes first.
 - Outside every owner it is a root that only its dispose ends. Roots work at module scope, before boot.
 - `setup` must not yield. If it throws or yields, what it created ends and the error is rethrown at the `scope` call.
+
+### Repeating intervals
+
+`every(seconds, fn)` calls `fn` on Heartbeat once the first interval has elapsed. Use a finite positive period. Create the interval in a lifecycle hook, or with an owner after boot. A long frame calls `fn` once and carries the remainder into the next interval.
+
+```ts
+import { CrucibleBehaviour, every } from "@trioforge/crucible";
+
+export class Beacon extends CrucibleBehaviour<"Beacon", BasePart> {
+	protected override onEnable() {
+		every(0.5, () => {
+			this.instance.Transparency = 1 - this.instance.Transparency;
+		});
+	}
+}
+```
+
+An interval made in `onEnable` stops at disable. One made in a constructor, `awake` or `start` lasts for the object's generation. The returned dispose can stop it sooner and is safe to call again. Anything `fn` owns is released before its next call and when the interval ends. A throw or yield faults the owning object. With a root scope or lifetime, Crucible logs the failure and the interval continues.
 
 ### Lifetimes
 
@@ -254,7 +272,7 @@ export class Thruster extends CrucibleBehaviour<"Thruster", BasePart> {
 
 An owned value is a cleanup. It shares the owner, the newest-first order and the failure reporting of `onCleanup`. A failed release is reported with the source line of its function or method, or with the Instance's full name. Each call registers one release, so a value owned twice is released twice. The type `Ownable` lists what `own` takes. Anything else is a type error, and at runtime `own` throws `own() takes a function, an RBXScriptConnection, an Instance, a thread, or an object with destroy(), Destroy() or Disconnect()`.
 
-Under an owner that has already ended, `effect` and `watch` create nothing and return a dispose that does nothing. `scope` returns one without running `setup`. `onCleanup` runs `release` at once and `own` releases `value` at once. `lifetime` returns an ended handle. Its `run` still runs the callback with the same ended-owner behaviour.
+Under an owner that has already ended, `effect`, `watch` and `every` create nothing and return a dispose that does nothing. `scope` returns one without running `setup`. `onCleanup` runs `release` at once and `own` releases `value` at once. `lifetime` returns an ended handle. Its `run` still runs the callback with the same ended-owner behaviour.
 
 ## When effects run
 

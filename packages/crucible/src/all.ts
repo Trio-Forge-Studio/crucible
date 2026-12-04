@@ -3,6 +3,8 @@ export interface All<T extends object> {
 	has(item: T): boolean;
 
 	first(): T | undefined;
+	values(): T[];
+	some(test: (item: T) => boolean): boolean;
 
 	forEach(visit: (item: T) => void): void;
 

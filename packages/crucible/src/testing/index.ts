@@ -1,3 +1,4 @@
+import { atom } from "@rbxts/charm";
 import type { CrucibleBehaviour } from "../crucible-behaviour";
 import { clearClaim, setClaim } from "../internal/construction-claim";
 import { track } from "../internal/lifecycle";
@@ -25,11 +26,11 @@ function definitionFor(token: unknown): Definition {
 	return definitionOf(token) ?? error("not a message declared with toServer, toClient or askServer", 0);
 }
 
-function construct<T, A extends unknown[]>(klass: new (...args: A) => T, state: ObjectState, args: A): T {
+function construct<T, A extends unknown[]>(klass: new (...args: A) => T, state: ObjectState, args: unknown[]): T {
 	const id = (state.record as ClassRecord).id;
 	const thread = coroutine.create(() => {
-		setClaim(state);
-		return new klass(...args);
+		setClaim(state, args);
+		return new klass(...(args as A));
 	});
 	const [ok, result] = coroutine.resume(thread);
 	const yielded = ok && coroutine.status(thread) !== "dead";
@@ -41,10 +42,13 @@ function construct<T, A extends unknown[]>(klass: new (...args: A) => T, state: 
 }
 
 /**
- * Builds one Subsystem with the constructor arguments given, without `boot`. Its `receive()` fields register, and
- * the spec calls its hooks as methods.
+ * Builds one Subsystem without `boot`. Pass constructor arguments, then injected field dependencies in base-first
+ * declaration order. Its `receive()` fields register, and the spec calls its hooks as methods.
  */
-export function subsystem<T extends Subsystem, A extends unknown[]>(klass: new (...args: A) => T, ...args: A): T {
+export function subsystem<T extends Subsystem, A extends unknown[]>(
+	klass: new (...args: A) => T,
+	...args: [...NoInfer<A>, ...unknown[]]
+): T {
 	const record = recordFor(klass);
 	if (record.kind !== Kind.Subsystem) error(`${record.id} is a behaviour; build it with behaviour()`, 0);
 	// A spec's RunService double only needs IsClient when the class has a receive() field.
@@ -57,23 +61,24 @@ export function subsystem<T extends Subsystem, A extends unknown[]>(klass: new (
 
 /**
  * Builds one behaviour bound to `instance`, which may be a plain table. Each `attribute()` field reads the instance
- * through `GetAttribute` and is refused as binding refuses it.
+ * through `GetAttribute` and is refused as binding refuses it. Pass constructor arguments, then injected field
+ * dependencies in base-first declaration order.
  */
 export function behaviour<T extends CrucibleBehaviour<string>, A extends unknown[]>(
 	klass: new (...args: A) => T,
 	instance: Instance,
-	...args: A
+	...args: [...NoInfer<A>, ...unknown[]]
 ): T {
 	const record = recordFor(klass);
 	if (record.kind !== Kind.Behaviour) error(`${record.id} is a Subsystem; build it with subsystem()`, 0);
-	let attributes: Record<string, unknown> | undefined;
+	let attributes: ObjectState["attributes"];
 	if (record.attributes !== undefined) {
 		attributes = {};
 		for (const [field, descriptor] of record.attributes) {
 			const value = instance.GetAttribute(descriptor.name);
 			if (!(value === undefined ? !descriptor.required : descriptor.check(value)))
 				error(`${record.id}: attribute ${descriptor.name} is invalid (${typeOf(value)})`, 0);
-			attributes[field] = value;
+			attributes[field] = atom<unknown>(value);
 		}
 	}
 	return construct(klass, track(record, instance, attributes), args);

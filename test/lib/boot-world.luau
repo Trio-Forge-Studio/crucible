@@ -54,7 +54,7 @@ return function()
 		end
 		w.emit.defineClass(
 			class,
-			{ kind = "subsystem", id = id, deps = options.deps or {}, provides = options.provides or {} }
+			{ kind = "subsystem", id = id, name = id, deps = options.deps or {}, provides = options.provides or {} }
 		)
 		return class, w.registry.recordOf(class)
 	end

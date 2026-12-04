@@ -95,8 +95,15 @@ return {
 		local missing = engine.instance("missing", "Part", {})
 		engine.addTag(missing, "S2Member")
 		engine.addTag(member, "S2Member")
+		local systems = w.place:GetService("ServerScriptService").TS.systems
+		local controllerClass = w.server.load(systems.controller).Controller
 		local entry = w:bootServer()
 		assert(entry:GetAttribute("CrucibleServer") == true, "server boot returned")
+		local registry = w.server.graph.module("internal/registry")
+		local statusClass = w.server.load(systems.store).StoreStatus
+		local status = registry.recordOf(statusClass).state.object
+		local controller = registry.recordOf(controllerClass).state.object
+		assert(controller.status == status and status.awakeInstance == status, "the field receives the awake provider")
 		spec.list(w.server.messages, {
 			"S2 store awake",
 			"S2 controller awake",

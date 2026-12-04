@@ -17,6 +17,7 @@ local function world(client: boolean?)
 	else
 		h.Controller = h.import(server.controller).Controller
 		h.Store = h.import(server.store).Store
+		h.StoreStatus = h.import(server.store).StoreStatus
 		h.Member = h.import(server.member).Member
 		h.Wallet = h.import(server.wallet).Wallet
 	end
@@ -46,7 +47,7 @@ local function subsystemClass(h, id: string, constructor: (any) -> ())
 		h.root.Subsystem.constructor(self)
 		constructor(self)
 	end
-	h.emit.defineClass(class, { kind = "subsystem", id = id, deps = {}, provides = {} })
+	h.emit.defineClass(class, { kind = "subsystem", id = id, name = id, deps = {}, provides = {} })
 	return class
 end
 
@@ -71,14 +72,17 @@ local OUTSIDE = "constructed outside Crucible"
 local SERVER_SYSTEMS = "@trioforge/crucible-sample-game/server/systems"
 local MEMBER = `{SERVER_SYSTEMS}/member:Member`
 local STORE = `{SERVER_SYSTEMS}/store:Store`
+local STORE_STATUS = `{SERVER_SYSTEMS}/store:StoreStatus`
 
 return {
 	["a Subsystem builds with a fake dependency, runs the hooks a spec calls, and each call builds a new object"] = function()
 		local h = world()
 		local store = { ready = true }
-		local controller = h.testing.subsystem(h.Controller, store)
+		local status = h.testing.subsystem(h.StoreStatus)
+		local controller = h.testing.subsystem(h.Controller, store, status, store)
 		spec.eq(controller.store, store, "the constructor got the fake")
 		spec.list(h.messages, {}, "building runs no hook")
+		status:awake()
 		controller:awake()
 		controller:start()
 		controller:onShutdown()
@@ -87,13 +91,31 @@ return {
 			{ "S2 controller awake", "S2 controller start", "S2 controller shutdown" },
 			"only the hooks the spec called ran"
 		)
-		assert(h.testing.subsystem(h.Controller, store) ~= controller, "each call builds a new object")
+		assert(h.testing.subsystem(h.Controller, store, status, store) ~= controller, "each call builds a new object")
 		fails("a dependency that is not ready", function()
-			h.testing.subsystem(h.Controller, { ready = false }):awake()
+			h.testing.subsystem(h.Controller, { ready = false }, status, store):awake()
 		end, "S2 dependency must be awake")
 		local built = h.testing.subsystem(h.Store)
 		built:awake()
 		spec.eq(built.ready, true, "a class with no arguments")
+		h.place:Destroy()
+	end,
+	["an injected field takes the argument after the constructor parameters"] = function()
+		local h = world()
+		local store = { ready = true }
+		local status = {}
+		local storeField = {}
+		local controller = h.testing.subsystem(h.Controller, store, status, storeField)
+		spec.eq(controller.store, store, "the constructor gets its argument")
+		spec.eq(controller.status, status, "the field gets the next argument")
+		spec.eq(controller.storeField, storeField, "repeated types get their own arguments")
+		fails(
+			"missing field dependency",
+			function()
+				h.testing.subsystem(h.Controller, store)
+			end,
+			`{SERVER_SYSTEMS}/controller:Controller is missing dependency {STORE_STATUS}. Pass it to testing.subsystem after the constructor parameters.`
+		)
 		h.place:Destroy()
 	end,
 	["new without the entry still fails, also after a build whose constructor threw or yielded"] = function()
@@ -138,9 +160,9 @@ return {
 		local instance = part({ Identity = "ann", Speed = 30 })
 		local member = h.testing.behaviour(h.Member, instance)
 		spec.eq(member.instance, instance, "bound to the instance")
-		spec.eq(member.identity, "ann", "a required attribute")
-		spec.eq(member.speed, 30, "an attribute the instance sets")
-		spec.eq(h.testing.behaviour(h.Member, part({ Identity = "bob" })).speed, 17, "the fallback applies")
+		spec.eq(member.identity(), "ann", "a required attribute")
+		spec.eq(member.speed(), 30, "an attribute the instance sets")
+		spec.eq(h.testing.behaviour(h.Member, part({ Identity = "bob" })).speed(), 17, "the fallback applies")
 		spec.list(h.messages, {}, "building runs no hook")
 		member:awake()
 		member:onEnable()
@@ -183,7 +205,7 @@ return {
 		local h = world()
 		h.runService.IsClient = nil
 		spec.eq(
-			h.testing.subsystem(h.Controller, { ready = true }).store.ready,
+			h.testing.subsystem(h.Controller, { ready = true }, {}, {}).store.ready,
 			true,
 			"a class with no receive field builds"
 		)

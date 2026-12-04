@@ -12,13 +12,13 @@ Several rules depend on the file's side. The side is the nearest folder named `s
 
 | Code | Rule |
 | --- | --- |
-| CRU001 | A constructor parameter must be injectable. |
+| CRU001 | Constructor parameter and field dependencies must be injectable. |
 | CRU002 | A concrete behaviour has one string literal tag. |
 | CRU003 | A registered class is named, non-generic, module-level and publicly constructible. |
 | CRU004 | Imports use only the public Crucible entries. |
-| CRU005 | `inject` names a class, an interface or `All` outside registered classes. |
+| CRU005 | `inject` names a class, an interface or `All`. In registered classes the call must directly initialize an instance field. |
 | CRU006 | `boot` gets literal `load` globs inside the Rojo mapping. |
-| CRU007 | An `attribute()` field has a type a Roblox attribute can hold. |
+| CRU007 | An `attribute()` field is a getter that returns a Roblox attribute value. |
 | CRU008 | A behaviour's instance type is an Instance class or a union of them. |
 | CRU009 | A method name must not look like a lifecycle hook. |
 | CRU010 | A type Crucible reads comes from a module, not a global declaration. |
@@ -46,14 +46,14 @@ Several rules depend on the file's side. The side is the nearest folder named `s
 ## CRU001
 
 ```text
-CRU001: Constructor parameter must be a plain class, interface or All<T>.
+CRU001: A dependency must be a plain class, interface or All<T>.
 CRU001: Inject All<X> or call X.get(instance) for a concrete behaviour.
 CRU001: Optional, defaulted and rest parameters are not injectable.
 ```
 
-Crucible builds each registered class, a non-abstract class that extends `Subsystem` or `CrucibleBehaviour`, and fills its constructor parameters from the classes it has built. The rule checks the parameters of the class's own constructor, or of the nearest base constructor when the class has none.
+Crucible fills the constructor parameters and injected instance fields of each registered class from its providers. The rule checks the class's own constructor parameters, or those of the nearest base constructor when the class has none. It also checks fields from the class and its bases that use `inject` directly.
 
-A parameter type must be a class or an interface named by its declaration, or `All<T>`. The rule rejects primitives, object literal types, unions, enums, `typeof X`, Instance types such as `Part`, and generic instantiations such as `Cache<number>`. It rejects a concrete behaviour class, because many instances of it can exist. It also rejects a parameter with `?`, a default value, or `...`.
+A dependency type must be a class or an interface named by its declaration, or `All<T>`. CRU001 and the checks on `inject` reject primitives, object literal types, unions, enums, `typeof X`, Instance types such as `Part`, framework base classes such as `Subsystem`, and unsupported generic instantiations such as `Cache<number>`. A direct dependency on a concrete behaviour class is invalid because many instances of it can exist. CRU001 also rejects a parameter with `?`, a default value, or `...`.
 
 To fix it, depend on a class or an interface. To reach behaviours, take `All<Door>` and pick from it, or call `Door.get(instance)` when you have the instance. Pass any other value through a field that a hook sets. `crucible docs lifecycle` describes injection.
 
@@ -102,12 +102,12 @@ The runtime no longer ships a `vide` entry, so this rule rejects `@trioforge/cru
 ## CRU005
 
 ```text
-CRU005: inject requires a class, interface or All target outside registered classes.
+CRU005: inject requires a class, interface or All target, and inside a registered class only an instance field initializer may call it.
 ```
 
-An `inject<T>()` call has no type argument, has a type argument that is not a class, an interface or `All<T>`, or sits inside a non-abstract class that extends `Subsystem` or `CrucibleBehaviour`. The rule rejects targets such as `number`, `{ a: number }`, an enum, `typeof X` and a type parameter.
+The rule rejects missing or non-nominal targets, including `number`, `{ a: number }`, enums, `typeof X` and type parameters. In a non-abstract class that extends `Subsystem` or `CrucibleBehaviour`, it also rejects calls in methods, static fields and nested initializer expressions.
 
-To fix it, take the dependency as a constructor parameter inside a registered class. Call `inject` only outside registered classes, with a class, an interface or `All<T>` as its type argument. `crucible docs lifecycle` describes both.
+Pass a class, interface or `All<T>` as the type argument. In a registered class, make `inject<T>()` the entire initializer of an instance field or take the dependency as a constructor parameter. See `crucible docs lifecycle` for examples.
 
 ## CRU006
 
@@ -132,7 +132,7 @@ CRU006: load glob matches no module.
 CRU007: Attribute fields support string, number, boolean, Vector3, Color3 and literal unions.
 ```
 
-A field initialized with `attribute()` has a type that a Roblox attribute cannot hold, such as an Instance, a `CFrame`, an array or an object. The field type can be `string`, `number`, `boolean`, `Vector3`, `Color3`, a string, number or boolean literal, or a union of them, and the union may include `undefined`. To fix it, store an id or a name in the attribute and resolve it in code.
+A field initialized with `attribute()` must be a zero-argument getter. Its return type can be `string`, `number`, `boolean`, `Vector3`, `Color3`, a string, number or boolean literal, or a union of them. The union may include `undefined`. To fix it, store an id or a name in the attribute and resolve it in code.
 
 ## CRU008
 
@@ -336,7 +336,8 @@ These reasons apply to every declaration:
 - `a field of type undefined carries no information; remove it`
 - `recursive payload type`
 - `nonfinite literal`
-- `conflicting widths`, `only numeric width intersections are supported`, and `only a Crucible width brand may intersect number; this brand is foreign`, for number intersections other than one of Crucible's width types
+- `conflicting widths` and `only a Crucible width brand may intersect number; this brand is foreign`, for number intersections other than one of Crucible's width types
+- `only plain object intersections and numeric width brands are supported`, for other intersections
 - `Roblox datatype not supported in v1`, for a Roblox datatype other than `Vector3`, `Color3`, `CFrame` and Instance classes
 - `collection elements and map values cannot admit undefined`, for an array, set or map element that admits `undefined`. A map value in a replicated value, a store, a profile message or a config may admit it.
 - `tuples must be fixed length with no optional or rest elements`
@@ -472,7 +473,7 @@ CRU033 checks LuaTuple values in conditions, logical operands, equality operands
 
 CRU034 checks arrays passed to `pairs` and `ipairs`. Maps and unconstrained values are allowed.
 
-CRU035 checks direct `RunService` frame signal connections from a constructor, `awake`, or `start` in a Subsystem or CrucibleBehaviour, including inherited abstract bases. It covers `Connect`, `Once`, and `ConnectParallel` on `Heartbeat`, `PostSimulation`, `Stepped`, `PreSimulation`, `RenderStepped`, `PreRender`, and `PreAnimation`. Nested callbacks and other methods are allowed. A behaviour may assign a connection to `this.field` when its own or an inherited `onDestroy` calls `this.field.Disconnect()` or `this.field?.Disconnect()`.
+CRU035 checks direct `RunService` frame signal connections from a constructor, `awake`, or `start` in a Subsystem or CrucibleBehaviour, including inherited abstract bases. It covers `Connect`, `Once`, and `ConnectParallel` on `Heartbeat`, `PostSimulation`, `Stepped`, `PreSimulation`, `RenderStepped`, `PreRender`, and `PreAnimation`. CRU035 stops at nested callbacks. CRU043 checks the filename wherever the connection appears. A Subsystem or behaviour may pass the connection directly to Crucible's `own` or to a `Lifetime` handle's `own` method. A behaviour may assign a connection to `this.field` when its own or an inherited `onDestroy` calls `this.field.Disconnect()` or `this.field?.Disconnect()`.
 
 CRU036 rejects a `destroy` method on a Subsystem. It also rejects Subsystem fields initialized by `Janitor()`, `new Janitor()` or a call to Crucible's `lifetime()`. It follows aliases of Crucible's function. A Subsystem method can create a lifetime when work starts.
 
@@ -537,3 +538,23 @@ CRU042: The icon atlas has no entry for "house". Run `crucible icons` to update 
 ```
 
 The game's `crucible-icons.lock` must cover every `icon()` call and match the current stroke and Lucide version. Run `crucible icons --group <groupId>` if a new sheet needs an upload. See the [Icons section of the UI guide](ui.md#icons).
+
+## CRU043
+
+```text
+CRU043: Spinner overrides update, which runs every frame. Rename src/spinner.ts to src/spinner.hot.ts.
+```
+
+Use a `.hot.ts` or `.hot.tsx` suffix for any game file that defines a Subsystem or CrucibleBehaviour method named `update`, `fixedUpdate`, `lateUpdate`, or `preRender`. This includes overrides of inherited hooks. The same rule applies anywhere a file connects a RunService frame signal from CRU035 or calls `RunService.BindToRenderStep`. Use `name.hot.server.ts` or `name.hot.client.ts` for entry scripts. Rojo removes the side suffix and keeps `.hot`, so `spinner.hot.ts` becomes the ModuleScript `spinner.hot`. Use `./spinner.hot` in imports and the hot name in exact boot globs.
+
+## CRU044
+
+```text
+CRU044: An object literal allocates in hot code.
+```
+
+The compiler checks frame hooks even before you rename their file. In a hot file it also checks every function, including callbacks. Module setup, field initializers, constructors, and the Crucible hooks `awake`, `onEnable`, `start`, `onDisable`, `onDestroy`, and `onShutdown` may allocate while they run.
+
+The rule reports table and array literals, constructors such as TypeScript classes, `Map` and `Set`, spread and rest syntax, new closures, interpolated templates and string concatenation. It also reports operations that build a fresh table, such as `map`, `mapFiltered`, `filter`, `filterUndefined`, and `join`. Array `for...of`, destructuring without rest, and Roblox datatypes such as `new Vector3` and CFrame math are allowed.
+
+CRU043 and CRU044 apply to game builds. Inline disable comments do not suppress them.

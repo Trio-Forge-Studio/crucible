@@ -74,7 +74,7 @@ export function hasEnded(s: LifeState): boolean {
 }
 
 /** @internal A new generation, before its constructor runs. `admit` gives it a batch. */
-export function track(record: LifeRecord, instance?: Instance, attributes?: Record<string, unknown>): ObjectState {
+export function track(record: LifeRecord, instance?: Instance, attributes?: ObjectState["attributes"]): ObjectState {
 	return {
 		work: Work.Object,
 		phase: Phase.Unconstructed,
@@ -372,10 +372,11 @@ class Reconciler {
 		a: A,
 		b: B,
 		owner?: ObjectState,
+		context?: unknown,
 	): LuaTuple<[result: CallResult, value: unknown]> {
 		this.depth += 1;
 		const active = setActiveSub(undefined);
-		const [result, value] = call(callback, a, b, owner);
+		const [result, value] = call(callback, a, b, owner, context);
 		setActiveSub(active);
 		this.depth -= 1;
 		return $tuple(result, value);
@@ -652,10 +653,11 @@ class Reconciler {
 		callback: (a: A, b: B) => unknown,
 		a: A,
 		b: B,
+		context?: unknown,
 	): LuaTuple<[result: CallResult, value: unknown]> {
 		const outer = this.depth > 0;
 		startBatch();
-		const [result, value] = this.enter(callback, a, b, owner);
+		const [result, value] = this.enter(callback, a, b, owner, context);
 		const [ok, err] = pcall(endBatch);
 		if (!ok) effects().effectFailed(owner ?? blame, hook, err);
 		if (result !== CallResult.Ok && blame !== undefined) fault(blame, hook, value);
@@ -717,8 +719,9 @@ export function within<A, B>(
 	callback: (a: A, b: B) => unknown,
 	a: A,
 	b: B,
+	context?: unknown,
 ): LuaTuple<[result: CallResult, value: unknown]> {
-	return reconciler.within(owner, blame, hook, callback, a, b);
+	return reconciler.within(owner, blame, hook, callback, a, b, context);
 }
 
 /** @internal Updates `want` and queues the object. Called by `setEnabled`, `remove()` and binding. Ignored once Destroyed is wanted. */

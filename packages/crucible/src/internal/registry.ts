@@ -1,5 +1,7 @@
 import type { CrucibleObject } from "../crucible-object";
 import type { EmittedClass } from "../emit";
+import { createLogger } from "../logging";
+import { readConstruction } from "./construction-claim";
 import { FrameHook, hooks, type HookMask } from "./hooks";
 import { ImplementerSet } from "./implementers";
 import { drain } from "./lifecycle";
@@ -27,6 +29,7 @@ interface RecordBase extends SchedulerRecord {
 	readonly klass: AnyClass;
 	readonly hooks: HookMask;
 	readonly deps: readonly Dep[];
+	readonly fieldStart?: number;
 	/** @internal */
 	readonly provides: readonly TypeId[];
 	/** @internal */
@@ -120,10 +123,12 @@ export function define(klass: AnyClass, emitted: EmittedClass, first = false) {
 	const base = {
 		id,
 		klass,
+		log: createLogger(emitted.name),
 		hooks: hooks().overrides(klass),
 		deps: emitted.deps.map((dep): Dep =>
 			typeIs(dep, "string") ? { id: dep as TypeId, all: false } : { id: dep.all as TypeId, all: true },
 		),
+		fieldStart: emitted.fieldStart,
 		provides: [id, ...emitted.provides.map((provided) => provided as TypeId)],
 		renderPriority: statics.renderPriority,
 		resolved: [],
@@ -268,6 +273,24 @@ export function recordOf(klass: object): ClassRecord | undefined {
 }
 
 /** @internal */
+export function resolveField(field: number): unknown {
+	const claim = readConstruction() ?? error("injected field initialized outside Crucible", 0);
+	const record = claim.state.record as ClassRecord;
+	const index = (record.fieldStart ?? record.deps.size()) + field;
+	const dep = record.deps[index] ?? error(`${record.id} has no injected field at index ${field}`, 0);
+	const value = claim.args[index];
+	if (value === undefined) {
+		const target = dep.all ? `All<${dep.id}>` : dep.id;
+		const builder = record.kind === Kind.Subsystem ? "subsystem" : "behaviour";
+		error(
+			`${record.id} is missing dependency ${target}. Pass it to testing.${builder} after the constructor parameters.`,
+			0,
+		);
+	}
+	return value;
+}
+
+/** @internal */
 export function resolveOne(id: TypeId): CrucibleObject {
 	drain();
 	const plan = sealed ?? error(`inject<${id}>() called before boot`);
@@ -286,7 +309,7 @@ export function resolveOne(id: TypeId): CrucibleObject {
 		state.phase === Phase.Constructed
 	) {
 		error(
-			`inject<${id}>(): ${provider.id} is not awake yet; call inject from start or later, or take a constructor parameter`,
+			`inject<${id}>(): ${provider.id} is not awake yet. Call inject from start or later, or declare a constructor parameter or injected instance field.`,
 		);
 	}
 	return object as CrucibleObject;
