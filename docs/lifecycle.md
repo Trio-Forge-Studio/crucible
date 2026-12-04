@@ -187,6 +187,14 @@ export class Course extends Subsystem {
 		super();
 	}
 
+	public hasCheckpoint(part: BasePart) {
+		return this.checkpoints.some((checkpoint) => checkpoint.instance === part);
+	}
+
+	public checkpointNames() {
+		return this.checkpoints.values().map((checkpoint) => checkpoint.instance.Name);
+	}
+
 	protected override start() {
 		print(`${this.checkpoints.size()} checkpoints`);
 		this.checkpoints.observe(
@@ -197,7 +205,9 @@ export class Course extends Subsystem {
 }
 ```
 
-`size()`, `has(item)`, `first()` and `forEach(visit)` read the set now. `observe(added, removed)` calls `added` for every current member and every later one, calls `removed` when one leaves, and returns a function that stops it. A subscription made from a hook ends with its object. Callbacks passed to `forEach` and `observe` must not yield or throw. A failure is logged and faults no object.
+`size()`, `has(item)` and `first()` read the set now. `values()` returns a fresh array in the order members joined. `some(test)` visits members in that order and stops at the first match. It returns `false` for an empty set or when nothing matches. The predicate runs in the caller's scope, so errors reach the caller and any rules on yielding still apply.
+
+`forEach(visit)` visits current members in join order. `observe(added, removed)` calls `added` for every current member and every later one, calls `removed` when one leaves, and returns a function that stops it. A subscription made from a hook ends with its object. Crucible runs each callback passed to `forEach` or `observe` in its own scope. These callbacks must not yield or throw. Crucible logs a callback failure without faulting an object.
 
 ### inject
 
