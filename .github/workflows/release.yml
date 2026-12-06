@@ -1,30 +1,16 @@
 name: Release
 
 on:
-  pull_request:
-    paths:
-      - "crates/**"
-      - "xtask/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - ".cargo/**"
-      - "rustfmt.toml"
-      - "packages/crucible/**"
-      - "packages/compiler-types/**"
-      - "docs/**"
-      - "pnpm-lock.yaml"
-      - "package.json"
-      - "rust-toolchain.toml"
-      - ".github/workflows/release.yml"
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 jobs:
   binaries:
@@ -33,15 +19,15 @@ jobs:
       matrix:
         include:
           - platform: linux-x64
-            runner: blacksmith-4vcpu-ubuntu-2404
+            runner: ubuntu-latest
             target: x86_64-unknown-linux-musl
             binary: crucible
           - platform: win32-x64
-            runner: blacksmith-4vcpu-windows-2025
+            runner: windows-latest
             target: x86_64-pc-windows-msvc
             binary: crucible.exe
           - platform: darwin-arm64
-            runner: blacksmith-6vcpu-macos-latest
+            runner: macos-latest
             target: aarch64-apple-darwin
             binary: crucible
     runs-on: ${{ matrix.runner }}
@@ -52,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - run: rustup show && rustup target add '${{ matrix.target }}'
-      - if: github.event_name == 'pull_request'
+      - if: github.event_name == 'workflow_dispatch'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: .
@@ -98,7 +84,7 @@ jobs:
 
   packages:
     needs: binaries
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -119,7 +105,7 @@ jobs:
         run: |
           cargo install cargo-about --version 0.8.4 --locked
           node crates/cli/npm/notices.mjs build/THIRD_PARTY_NOTICES
-      - name: Stage the packages at the Cargo version, or a PR prerelease of it
+      - name: Stage the packages at the Cargo version, or a prerelease of it for a manual run
         run: |
           for directory in build/binaries/binary-*; do
             mv "$directory" "build/binaries/${directory##*/binary-}"
